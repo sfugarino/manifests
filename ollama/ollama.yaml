@@ -45,6 +45,10 @@ spec:
       - name: ollama-data
         persistentVolumeClaim:
           claimName: ollama-pvc
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
 ---
 apiVersion: v1
 kind: Service
