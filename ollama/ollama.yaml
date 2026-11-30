@@ -15,25 +15,55 @@ spec:
       labels:
         name: ollama
     spec:
+      runtimeClassName: nvidia
       nodeSelector:
         kubernetes.io/hostname: turing-six
       containers:
       - name: ollama
-        image: ollama/ollama:latest
+        # Pinned: GPU backend selection on Jetson changes between releases
+        image: ollama/ollama:0.40.19
         env:
-        - name: PATH
-          value: /usr/local/nvidia/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-        - name: LD_LIBRARY_PATH
-          value: /usr/local/nvidia/lib:/usr/local/nvidia/lib64
         - name: NVIDIA_DRIVER_CAPABILITIES
           value: compute,utility
-        - name: DEVICE_ID
-          value: "tegra"  # SPECIFY THE DEVICE ID
+        - name: OLLAMA_FLASH_ATTENTION
+          value: "1"
+        # Explicit context; auto-sizing picks 262144 on this 64GB unified-memory board
+        - name: OLLAMA_CONTEXT_LENGTH
+          value: "32768"
+        # Two concurrent requests (e.g. Open WebUI + another client) instead of queueing
+        - name: OLLAMA_NUM_PARALLEL
+          value: "2"
+        # Prevent the model from unloading after the default 5m
+        - name: OLLAMA_KEEP_ALIVE
+          value: "24h"
+        # Persist JIT-compiled CUDA kernels across restarts (avoids slow first request)
+        - name: CUDA_CACHE_PATH
+          value: /root/.ollama/cuda-cache
+        - name: CUDA_CACHE_MAXSIZE
+          value: "4294967296"
         ports:
         - name: http
           containerPort: 11434
           protocol: TCP
+        lifecycle:
+          postStart:
+            exec:
+              # Wait for the server, then load and warm the default model. Never fails the container.
+              command:
+              - sh
+              - -c
+              - |
+                for i in $(seq 60); do ollama list >/dev/null 2>&1 && break; sleep 2; done
+                timeout 900 ollama run qwen3.8 --think=false "hi" >/dev/null 2>&1 || true
+        readinessProbe:
+          httpGet:
+            path: /
+            port: http
+          periodSeconds: 10
         resources:
+          requests:
+            cpu: "2"
+            memory: 24Gi
           limits:
             nvidia.com/gpu: 1
         volumeMounts:
@@ -46,7 +76,7 @@ spec:
       volumes:
       - name: ollama-data
         persistentVolumeClaim:
-          claimName: ollama-longhorn-pvc
+          claimName: ollama-pvc
 ---
 apiVersion: v1
 kind: Service
@@ -62,4 +92,3 @@ spec:
     name: http
     targetPort: http
     protocol: TCP
-
