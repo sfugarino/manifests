@@ -9,7 +9,7 @@
 | Namespace | `mcp-tools` | Holds all MCP resources |
 | ServiceAccount | `k8s-mcp-sa` | The identity the server uses with the Kubernetes API |
 | ClusterRoleBinding | `k8s-mcp-readonly` | Binds the built-in `view` role (read access to namespaced resources) |
-| ClusterRole + Binding | `k8s-mcp-cluster-reader` | Read access to cluster-scoped resources that `view` doesn't cover: nodes, PVs, StorageClasses, CSINodes, VolumeAttachments, CRDs, and `metrics.k8s.io` |
+| ClusterRole + Binding | `k8s-mcp-cluster-reader` | Read access to cluster-scoped resources that `view` doesn't cover: nodes, PVs, StorageClasses, CSINodes, VolumeAttachments, CRDs, `metrics.k8s.io`, and add-on CRDs (KEDA, MetalLB, Gateway API) |
 | ClusterRole + Binding | `k8s-mcp-writer` | Limited write access (see below) |
 | ConfigMap | `k8s-mcp-config` | Server `config.toml` |
 | Deployment | `kubernetes-mcp-server` | 1 replica, `quay.io/containers/kubernetes_mcp_server:latest` |
@@ -19,7 +19,22 @@
 
 The server can do what **both** its config and RBAC allow. `read_only = false` turns on the write tools, but RBAC still sets the upper limit.
 
-**Read:** everything in the `view` role plus the cluster-scoped reads listed above. **Secrets are never readable**, because `denied_resources` blocks them in the server config.
+**Read** (`get`, `list`, `watch`):
+
+| Source | Resources |
+|---|---|
+| `view` (built-in) | Most namespaced resources: pods, logs, deployments, services, configmaps, events, jobs, ingresses, PVCs, plus CRDs that aggregate into `view` (e.g. cert-manager Certificates) |
+| `k8s-mcp-cluster-reader` | `nodes`, `persistentvolumes` |
+| | `storageclasses`, `csinodes`, `volumeattachments` (storage.k8s.io) |
+| | `customresourcedefinitions` |
+| | `nodes`, `pods` metrics (metrics.k8s.io, `get`/`list` only) |
+| | All resources in `keda.sh` (ScaledObjects, ScaledJobs, TriggerAuthentications) |
+| | All resources in `metallb.io` (IPAddressPools, L2Advertisements, BGPPeers) |
+| | All resources in `gateway.networking.k8s.io` (Gateways, HTTPRoutes, GatewayClasses) |
+
+**Secrets are never readable.** `view` doesn't grant access to them, and `denied_resources` blocks them in the server config as well.
+
+> Note: MetalLB `BGPPeer` objects can store a BGP password in plain text. None exist today. If you add any, narrow the `metallb.io` rule to `ipaddresspools` and `l2advertisements`.
 
 **Write** (`k8s-mcp-writer`, these actions only):
 

@@ -42,6 +42,10 @@ rules:
   - apiGroups: ["metrics.k8s.io"]
     resources: ["nodes", "pods"]
     verbs: ["get", "list"]
+  # Add-on CRDs not covered by 'view': KEDA scaling, MetalLB pools, Gateway API routes.
+  - apiGroups: ["keda.sh", "metallb.io", "gateway.networking.k8s.io"]
+    resources: ["*"]
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
