@@ -4,14 +4,16 @@ existingSecret: minio
 
 replicas: 1
 
+# Official quay.io/minio and docker.io/minio images are no longer publicly pullable.
+# pgsty/* is a community-maintained fork (multi-arch: amd64 + arm64).
 image:
-  repository: quay.io/minio/minio
-  tag: RELEASE.2025-09-07T16-13-09Z-cpuv1
+  repository: pgsty/minio
+  tag: RELEASE.2026-08-04T00-00-00Z
   pullPolicy: IfNotPresent
 
 mcImage:
-  repository: quay.io/minio/mc
-  tag: RELEASE.2025-08-13T08-35-41Z-cpuv1
+  repository: pgsty/mc
+  tag: latest
   pullPolicy: IfNotPresent
 
 
@@ -36,8 +38,21 @@ consoleService:
   type: LoadBalancer
   port: 9001
 
-postJob: {}
- 
-nodeSelector: 
-  kubernetes.io/hostname: turing-four
+# Post-install job (mc: buckets/users/policies) runs on turing-two.
+postJob:
+  nodeSelector:
+    kubernetes.io/hostname: turing-two
+
+nodeSelector:
+  kubernetes.io/hostname: turing-three
+
+# latte-panda's node DNS (systemd-resolved) can't resolve external registries; never schedule there.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: NotIn
+              values: ["latte-panda"]
 

@@ -5,7 +5,8 @@ metadata:
   namespace: metallb-system
 spec:
   addresses:
-  - 192.168.1.100-192.168.1.150
+  # Top of 10.0.0.0/24. Router DHCP must stop at .235 or lower to avoid conflicts.
+  - 10.0.0.236-10.0.0.254
 ---
 apiVersion: metallb.io/v1beta1
 kind: L2Advertisement
