@@ -249,6 +249,38 @@ Add it like the Kubernetes server: **Admin Panel → Settings → External Tools
 | `set_object_tags` → "Missing or invalid tags" | `tags` must be a JSON **string**, e.g. `"{\"env\":\"dev\"}"`. Tool-calling models usually get this right after one retry |
 | Pod stuck `ImagePullBackOff` | Check which node it's on. It's excluded from `latte-panda` because that node's DNS is broken |
 
+## GitHub MCP server (hosted, read-only)
+
+Nothing runs in the cluster for this one. Open WebUI connects directly to **GitHub's hosted MCP server** using the read-only URL:
+
+| Setting | Value |
+|---|---|
+| URL | `https://api.githubcopilot.com/mcp/readonly` |
+| Auth | `Bearer` + fine-grained personal access token |
+| Token scope | Only `sfugarino/manifests`. Read access to Contents, Issues, Pull requests, and Actions (plus Metadata) |
+| Expiry | 90 days. Rotate before it expires (see below) |
+
+Read-only is enforced twice. The `/readonly` URL makes GitHub's server expose only read tools (29 tools, none that create, update, merge, or delete), and the token itself has no write permissions.
+
+**Can do:** read files and directory listings, search code, read commits and branches, read issues and PRs (including diffs and reviews), and read Actions workflow runs and logs.
+
+### Setup / token rotation
+
+1. Create a fine-grained token at <https://github.com/settings/personal-access-tokens/new> with the scope above.
+2. In Open WebUI, go to **Admin Panel → Settings → External Tools**, then add (or edit) the `github` connection:
+   - Type `MCP (Streamable HTTP)`, URL as above, Auth `Bearer`, and paste the token.
+3. Click **Verify Connection** and **Save**. Then delete the old token on GitHub.
+
+To allow writes later (for example, letting the model open PRs), drop `/readonly` from the URL **and** give the token `Contents: Read and write` + `Pull requests: Read and write`. Both are needed.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Verify fails with `401` | Token expired or revoked. Rotate it |
+| Tools work but return `404` / "Not Found" for the repo | The token isn't scoped to that repo. Edit its repository access |
+| Verify times out | Open WebUI can't reach the internet. Check egress from the `open-webui` pod |
+
 ## Security
 
 - The server has **no authentication**. Anyone who can reach port 8080 can use every tool that RBAC allows, including deleting pods and nodes and running commands in pods with `exec`.
