@@ -1,0 +1,193 @@
+# MinIO MCP server (official AIStor MCP server, works with MinIO / any S3-compatible store).
+#
+# Access model:
+#   - Runs as a dedicated MinIO user "mcp-server" (never the root credentials).
+#   - MCP flags: --allow-write only (create bucket, upload, tag). No --allow-delete, no --allow-admin.
+#   - MinIO policy "mcp-readwrite" matches: read + write, NO delete actions, so deletes are
+#     refused by MinIO even if the server flags change.
+#   - ClusterIP only + NetworkPolicy: reachable only from Open WebUI (the server has no auth).
+#
+# Prerequisite secrets (not stored in git); see README "MinIO MCP server" for the commands:
+#   minio/minio-mcp-user            keys: accessKey, secretKey  (used by the setup Job)
+#   mcp-tools/minio-mcp-credentials keys: accessKey, secretKey  (used by the MCP server)
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: minio-mcp-policy
+  namespace: minio
+data:
+  policy.json: |
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": [
+            "s3:ListAllMyBuckets",
+            "s3:CreateBucket",
+            "s3:GetBucketLocation",
+            "s3:ListBucket",
+            "s3:ListBucketVersions",
+            "s3:ListBucketMultipartUploads",
+            "s3:GetBucketTagging",
+            "s3:PutBucketTagging",
+            "s3:GetReplicationConfiguration",
+            "s3:GetBucketVersioning",
+            "s3:PutBucketVersioning",
+            "s3:GetLifecycleConfiguration",
+            "s3:GetObject",
+            "s3:GetObjectVersion",
+            "s3:GetObjectTagging",
+            "s3:GetObjectVersionTagging",
+            "s3:PutObject",
+            "s3:PutObjectTagging",
+            "s3:ListMultipartUploadParts",
+            "s3:AbortMultipartUpload"
+          ],
+          "Resource": ["arn:aws:s3:::*"]
+        }
+      ]
+    }
+---
+# One-shot setup: create the policy and the mcp-server user in MinIO. Safe to re-run
+# (delete the Job and apply again) - e.g. after rotating the secret key.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-mcp-user-setup
+  namespace: minio
+spec:
+  backoffLimit: 4
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      nodeSelector:
+        kubernetes.io/hostname: turing-two
+      containers:
+        - name: mc
+          image: pgsty/mc:latest
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              mc alias set m http://minio.minio.svc.cluster.local:9000 "$ROOT_USER" "$ROOT_PASSWORD" >/dev/null
+              mc admin policy create m mcp-readwrite /policy/policy.json
+              mc admin user add m "$MCP_ACCESS_KEY" "$MCP_SECRET_KEY"
+              mc admin policy attach m mcp-readwrite --user "$MCP_ACCESS_KEY" || echo "policy already attached"
+              mc admin user info m "$MCP_ACCESS_KEY"
+          env:
+            - name: MC_CONFIG_DIR
+              value: /tmp/.mc
+            - name: ROOT_USER
+              valueFrom: { secretKeyRef: { name: minio, key: rootUser } }
+            - name: ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: minio, key: rootPassword } }
+            - name: MCP_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: minio-mcp-user, key: accessKey } }
+            - name: MCP_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: minio-mcp-user, key: secretKey } }
+          volumeMounts:
+            - name: policy
+              mountPath: /policy
+      volumes:
+        - name: policy
+          configMap:
+            name: minio-mcp-policy
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio-mcp-server
+  namespace: mcp-tools
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: minio-mcp-server
+  template:
+    metadata:
+      labels:
+        app: minio-mcp-server
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: ["latte-panda"]   # node DNS can't resolve external registries
+      containers:
+        - name: mcp-server
+          image: quay.io/minio/aistor/mcp-server-aistor:RELEASE.2025-05-28T17-22-30Z
+          args:
+            - --http
+            - --http-port
+            - "8090"
+            - --allow-write
+            - --allowed-directories
+            - /data
+          env:
+            - name: MINIO_ENDPOINT
+              value: minio.minio.svc.cluster.local:9000   # no http:// prefix
+            - name: MINIO_USE_SSL
+              value: "false"
+            - name: MINIO_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: minio-mcp-credentials, key: accessKey } }
+            - name: MINIO_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: minio-mcp-credentials, key: secretKey } }
+          ports:
+            - containerPort: 8090
+              name: http
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      volumes:
+        # Scratch space for upload/download tools; not persisted.
+        - name: data
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-mcp-server
+  namespace: mcp-tools
+spec:
+  type: ClusterIP
+  selector:
+    app: minio-mcp-server
+  ports:
+    - name: http
+      port: 8090
+      targetPort: 8090
+---
+# The MCP server has no authentication: only Open WebUI may connect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minio-mcp-server-ingress
+  namespace: mcp-tools
+spec:
+  podSelector:
+    matchLabels:
+      app: minio-mcp-server
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: open-webui
+          podSelector:
+            matchLabels:
+              app: open-webui
+      ports:
+        - port: 8090

@@ -202,6 +202,53 @@ kubectl -n open-webui exec deploy/open-webui -- \
 
 If `curl` isn't in the image, use `python3 -c "import urllib.request;print(urllib.request.urlopen('http://kubernetes-mcp-server.mcp-tools.svc.cluster.local:8080/healthz').status)"`.
 
+## MinIO MCP server (`minio-mcp.yaml`)
+
+A second MCP server, the official [AIStor MCP server](https://github.com/minio/mcp-server-aistor) (`quay.io/minio/aistor/mcp-server-aistor`), gives the model access to the cluster's MinIO object store.
+
+| Setting | Value |
+|---|---|
+| URL (in-cluster) | `http://minio-mcp-server.mcp-tools.svc.cluster.local:8090/mcp` |
+| Transport | Streamable HTTP, no auth |
+| MinIO user | `mcp-server` with the `mcp-readwrite` policy (never root) |
+| Flags | `--allow-write` only. No `--allow-delete` or `--allow-admin` |
+| Network | ClusterIP + NetworkPolicy: **only the Open WebUI pod can connect** |
+
+**Can do:** list buckets and objects, read metadata, tags, and versions, create presigned URLs, create buckets, upload objects (`text_to_object`, `upload_object`), and set object or bucket tags.
+**Cannot do:** delete objects or buckets, or use admin functions. These are blocked twice: the server doesn't expose those tools, and the MinIO policy has no delete actions (a delete attempt with this user returns `Access Denied`).
+
+### Install
+
+The credentials live only in Secrets and are never committed:
+
+```bash
+SK=$(openssl rand -hex 24)
+kubectl -n minio     create secret generic minio-mcp-user        --from-literal=accessKey=mcp-server --from-literal=secretKey="$SK"
+kubectl -n mcp-tools create secret generic minio-mcp-credentials --from-literal=accessKey=mcp-server --from-literal=secretKey="$SK"
+unset SK
+
+kubectl apply -f minio-mcp.yaml
+kubectl -n minio logs job/minio-mcp-user-setup     # expect: policy created, user added, policy attached
+kubectl -n mcp-tools rollout status deploy/minio-mcp-server
+```
+
+The setup Job (`minio-mcp-user-setup`) creates the policy and user with `mc` and runs on `turing-two`. To change the policy or rotate the key, update the ConfigMap or Secrets, then run `kubectl -n minio delete job minio-mcp-user-setup && kubectl apply -f minio-mcp.yaml`. If you rotate the key, also restart the server with `kubectl -n mcp-tools rollout restart deploy/minio-mcp-server`.
+
+To allow deletes, add `--allow-delete` to the Deployment args **and** add `s3:DeleteObject` / `s3:DeleteBucket` to the policy.
+
+### Open WebUI
+
+Add it like the Kubernetes server: **Admin Panel → Settings → External Tools → +**, Type `MCP (Streamable HTTP)`, URL as above, Auth `None`, ID `minio`.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Connection refused` from anything except Open WebUI | Expected: the NetworkPolicy blocks it. Add a `from` rule if another client needs access |
+| Tools return `Access Denied` | The action isn't in `mcp-readwrite`. Add it to the ConfigMap and re-run the setup Job |
+| `set_object_tags` → "Missing or invalid tags" | `tags` must be a JSON **string**, e.g. `"{\"env\":\"dev\"}"`. Tool-calling models usually get this right after one retry |
+| Pod stuck `ImagePullBackOff` | Check which node it's on. It's excluded from `latte-panda` because that node's DNS is broken |
+
 ## Security
 
 - The server has **no authentication**. Anyone who can reach port 8080 can use every tool that RBAC allows, including deleting pods and nodes and running commands in pods with `exec`.
