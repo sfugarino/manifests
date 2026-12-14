@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Installs (or updates) TensorFold + TensorFold Web on turing-six.
+#
+# Override any setting with an environment variable, e.g.:
+#   TENSORFOLD_MODEL='mlx-community/Qwen3.5-2B-MLX-4bit@93760be4f1f69842a46bc13dbdc0f19e291392a3' TENSORFOLD_DRAFTER= ./install.sh
+#   HF_TOKEN=hf_xxx ./install.sh          # only needed for gated Hugging Face models
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+NS=tensorfold
+NODE=turing-six
+
+VERSION="${TENSORFOLD_VERSION:-1.3.7}"
+# Qwen3.8-27B, MLX affine 4-bit: served natively on CUDA (about 15 GiB of weights).
+MODEL="${TENSORFOLD_MODEL:-TensorFold/Qwen3.8-27B-MLX-4bit}"
+# DFlash2 speculative-decoding drafter for the 27B. TensorFold never downloads it on its own,
+# so it is pulled here. Set TENSORFOLD_DRAFTER= (empty) to skip it.
+DRAFTER="${TENSORFOLD_DRAFTER-z-lab/Qwen3.8-27B-DFlash2}"
+CONTEXT="${TENSORFOLD_CONTEXT:-32768}"
+PARALLEL="${TENSORFOLD_PARALLEL:-2}"
+# Default would claim half of the remaining unified memory; keep room for Ollama on the same board.
+PROMPT_CACHE_GIB="${TENSORFOLD_PROMPT_CACHE_GIB:-4}"
+EXTRA_ARGS="${TENSORFOLD_EXTRA_ARGS:-}"
+WAIT_TIMEOUT="${TENSORFOLD_WAIT_TIMEOUT:-60m}"
+
+say()  { printf '\n==> %s\n' "$*"; }
+die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+# --- preflight -----------------------------------------------------------------
+say "Preflight checks"
+command -v kubectl >/dev/null || die "kubectl not found"
+command -v openssl >/dev/null || die "openssl not found (used to generate the web UI token)"
+kubectl get node "$NODE" >/dev/null 2>&1 || die "node $NODE not found"
+[[ "$(kubectl get node "$NODE" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" == "True" ]] \
+  || die "node $NODE is not Ready"
+[[ "$(kubectl get node "$NODE" -o jsonpath='{.metadata.labels.kubernetes\.io/arch}')" == "arm64" ]] \
+  || echo "note: $NODE is not arm64; the fetch script picks the matching release archive anyway"
+kubectl get runtimeclass nvidia >/dev/null 2>&1 || die "RuntimeClass 'nvidia' not found"
+GPUS="$(kubectl get node "$NODE" -o jsonpath='{.status.allocatable.nvidia\.com/gpu}')"
+[[ -n "$GPUS" && "$GPUS" != "0" ]] || die "$NODE advertises no nvidia.com/gpu (is the device plugin running?)"
+echo "node=$NODE gpus=$GPUS version=$VERSION"
+echo "model=$MODEL"
+echo "drafter=${DRAFTER:-<none>}"
+
+# --- namespace, config, secrets ------------------------------------------------
+say "Namespace and configuration"
+kubectl apply -f "$DIR/namespace.yaml"
+
+kubectl -n "$NS" create configmap tensorfold-config \
+  --from-literal=TENSORFOLD_VERSION="$VERSION" \
+  --from-literal=TENSORFOLD_MODEL="$MODEL" \
+  --from-literal=TENSORFOLD_DRAFTER="$DRAFTER" \
+  --from-literal=TENSORFOLD_CONTEXT="$CONTEXT" \
+  --from-literal=TENSORFOLD_PARALLEL="$PARALLEL" \
+  --from-literal=TENSORFOLD_PROMPT_CACHE_GIB="$PROMPT_CACHE_GIB" \
+  --from-literal=TENSORFOLD_EXTRA_ARGS="$EXTRA_ARGS" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+# Web UI token: generated once, then kept across re-installs
+if ! kubectl -n "$NS" get secret tensorfold-web >/dev/null 2>&1; then
+  kubectl -n "$NS" create secret generic tensorfold-web --from-literal=token="$(openssl rand -hex 24)"
+  echo "generated web UI token"
+fi
+
+# Optional Hugging Face token for gated models
+if [[ -n "${HF_TOKEN:-}" ]]; then
+  kubectl -n "$NS" create secret generic tensorfold-hf --from-literal=token="$HF_TOKEN" \
+    --dry-run=client -o yaml | kubectl apply -f -
+  echo "stored HF token"
+fi
+
+# --- workloads -----------------------------------------------------------------
+say "Applying manifests"
+EXISTED=0
+kubectl -n "$NS" get deploy tensorfold-engine >/dev/null 2>&1 && EXISTED=1
+
+kubectl apply -f "$DIR/pvc.yaml"
+kubectl apply -f "$DIR/scripts-configmap.yaml"
+kubectl apply -f "$DIR/engine.yaml"
+kubectl apply -f "$DIR/web.yaml"
+
+# ConfigMap changes don't roll pods by themselves
+if [[ "$EXISTED" == 1 ]]; then
+  say "Restarting to pick up configuration changes"
+  kubectl -n "$NS" rollout restart deploy/tensorfold-engine deploy/tensorfold-web
+fi
+
+# --- wait ----------------------------------------------------------------------
+say "Waiting for the web UI"
+kubectl -n "$NS" rollout status deploy/tensorfold-web --timeout=15m
+
+say "Waiting for the engine (first run downloads the release and the model; this can take a while)"
+echo "    follow along in another terminal:"
+echo "      kubectl -n $NS logs -f deploy/tensorfold-engine -c fetch-tensorfold"
+echo "      kubectl -n $NS logs -f deploy/tensorfold-engine -c pull-model"
+echo "      kubectl -n $NS logs -f deploy/tensorfold-engine -c engine"
+if ! kubectl -n "$NS" rollout status deploy/tensorfold-engine --timeout="$WAIT_TIMEOUT"; then
+  echo
+  echo "Engine not ready within $WAIT_TIMEOUT. It may still be downloading; check the logs above."
+  kubectl -n "$NS" get pods -o wide
+  exit 1
+fi
+
+# --- summary -------------------------------------------------------------------
+IP=""
+for _ in $(seq 30); do
+  IP="$(kubectl -n "$NS" get svc tensorfold-web -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
+  [[ -n "$IP" ]] && break
+  sleep 2
+done
+TOKEN="$(kubectl -n "$NS" get secret tensorfold-web -o jsonpath='{.data.token}' | base64 -d)"
+
+say "TensorFold is running"
+kubectl -n "$NS" get pods -o wide
+cat <<EOF
+
+  Web UI:      http://${IP:-<pending LoadBalancer IP>}:8090
+  UI token:    $TOKEN
+  Engine API:  http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1   (in-cluster only)
+
+  Smoke test:  $DIR/test.sh
+EOF

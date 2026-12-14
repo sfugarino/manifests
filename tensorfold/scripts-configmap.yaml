@@ -1,0 +1,106 @@
+# Scripts run by the init containers and main containers.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tensorfold-scripts
+  namespace: tensorfold
+data:
+  # Downloads the release archive and verifies it the same way TensorFold's own Dockerfile does:
+  # sha256 of the archive, ed25519 signature over the checksum, then SHA256SUMS of the extracted files.
+  # Skips everything if this version is already installed on the volume.
+  fetch.sh: |
+    #!/bin/sh
+    set -eu
+    V="$TENSORFOLD_VERSION"
+    DEST="/data/opt/tensorfold-$V"
+    if [ -x "$DEST/bin/tensorfold-native" ]; then
+      echo "TensorFold $V already installed at $DEST"
+      exit 0
+    fi
+    case "$(uname -m)" in
+      aarch64|arm64) p=linux-aarch64 ;;
+      x86_64|amd64)  p=linux-x86_64 ;;
+      *) echo "no TensorFold release archive for $(uname -m)" >&2; exit 1 ;;
+    esac
+    apt-get update -qq
+    apt-get install -y -qq --no-install-recommends ca-certificates curl openssl >/dev/null
+    W="$(mktemp -d)"
+    cd "$W"
+    a="tensorfold-$V-$p.tar.gz"
+    u="https://github.com/ashhart/TensorFold/releases/download/v$V"
+    echo "Downloading $u/$a"
+    curl -fsSLO "$u/$a" -fsSLO "$u/$a.sha256" -fsSLO "$u/$a.sha256.sig"
+    curl -fsSL -o trust.json "https://raw.githubusercontent.com/ashhart/TensorFold/v$V/packaging/runtime-trust.json"
+    sha256sum -c "$a.sha256"
+    sed -n 's/.*"ed25519PublicKey": *"\([^"]*\)".*/\1/p' trust.json | sed 's/\\n/\n/g' > release.pem
+    { printf 'tensorfold-native-checksum-v1\n'; cat "$a.sha256"; } > signed
+    openssl pkeyutl -verify -pubin -inkey release.pem -rawin -in signed -sigfile "$a.sha256.sig"
+    rm -rf "$DEST.tmp"
+    mkdir -p "$DEST.tmp"
+    tar -xzf "$a" -C "$DEST.tmp" --strip-components=1
+    (cd "$DEST.tmp" && sha256sum --quiet -c SHA256SUMS)
+    rm -rf "$DEST"
+    mv "$DEST.tmp" "$DEST"
+    rm -rf "$W"
+    echo "Installed TensorFold $V at $DEST"
+
+  # Pre-downloads the model (and drafter, if set) into the Hugging Face cache so `serve` never stops to ask.
+  pull.sh: |
+    #!/bin/sh
+    set -eu
+    TF="/data/opt/tensorfold-$TENSORFOLD_VERSION/bin/tensorfold-native"
+    "$TF" --version
+    echo "--- device check (does TensorFold support this GPU?)"
+    "$TF" device || echo "WARNING: 'tensorfold device' reported a problem; see above"
+    echo "--- pulling $TENSORFOLD_MODEL"
+    "$TF" pull "$TENSORFOLD_MODEL" </dev/null
+    if [ -n "${TENSORFOLD_DRAFTER:-}" ]; then
+      echo "--- pulling drafter $TENSORFOLD_DRAFTER"
+      "$TF" pull "$TENSORFOLD_DRAFTER" </dev/null
+    fi
+
+  # Starts the OpenAI-compatible server. Repo ids are passed without their @revision pins.
+  # The drafter is named explicitly so a drafter that fails to load stops startup visibly
+  # instead of silently serving without drafts.
+  serve.sh: |
+    #!/bin/sh
+    set -eu
+    TF="/data/opt/tensorfold-$TENSORFOLD_VERSION/bin/tensorfold-native"
+    MODEL="${TENSORFOLD_MODEL%@*}"
+    if [ -n "${TENSORFOLD_DRAFTER:-}" ]; then
+      set -- --drafter "${TENSORFOLD_DRAFTER%@*}"
+    else
+      set --
+    fi
+    # shellcheck disable=SC2086 # EXTRA_ARGS is intentionally word-split
+    exec "$TF" serve "$MODEL" "$@" \
+      --host 0.0.0.0 --port 8080 \
+      --context "$TENSORFOLD_CONTEXT" \
+      --parallel "$TENSORFOLD_PARALLEL" \
+      --prompt-cache-gib "$TENSORFOLD_PROMPT_CACHE_GIB" \
+      $TENSORFOLD_EXTRA_ARGS
+
+  # Installs TensorFold Web (pinned to the same release tag) into a venv on the web volume, once per version.
+  web-install.sh: |
+    #!/bin/sh
+    set -eu
+    V="$TENSORFOLD_VERSION"
+    VENV="/data/venv-$V"
+    if [ -f "$VENV/.install-complete" ]; then
+      echo "TensorFold Web $V already installed"
+      exit 0
+    fi
+    rm -rf "$VENV"
+    python -m venv "$VENV"
+    "$VENV/bin/pip" install --no-cache-dir --quiet \
+      "tensorfold-web @ https://github.com/ashhart/TensorFold/archive/refs/tags/v$V.tar.gz#subdirectory=web"
+    touch "$VENV/.install-complete"
+    echo "Installed TensorFold Web $V"
+
+  web.sh: |
+    #!/bin/sh
+    set -eu
+    exec "/data/venv-$TENSORFOLD_VERSION/bin/tensorfold-web" \
+      --engine-url "http://tensorfold-engine.tensorfold.svc.cluster.local:8080" \
+      --host 0.0.0.0 \
+      --token "$TENSORFOLD_WEB_TOKEN"
