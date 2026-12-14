@@ -1,0 +1,124 @@
+# TensorFold engine: OpenAI-compatible API on port 8080, pinned to turing-six's Orin GPU.
+# Settings (version, model, context...) come from the tensorfold-config ConfigMap, which install.sh writes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tensorfold-engine
+  namespace: tensorfold
+  labels:
+    app: tensorfold-engine
+spec:
+  replicas: 1
+  # First start downloads the release + ~15 GiB of model; the 600s default would mark the rollout failed
+  progressDeadlineSeconds: 3600
+  strategy:
+    type: Recreate          # one GPU, one RWO volume
+  selector:
+    matchLabels:
+      app: tensorfold-engine
+  template:
+    metadata:
+      labels:
+        app: tensorfold-engine
+    spec:
+      runtimeClassName: nvidia
+      nodeSelector:
+        kubernetes.io/hostname: turing-six
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      initContainers:
+      # 1. Download + verify the release binaries onto the volume (skipped when already present)
+      - name: fetch-tensorfold
+        image: ubuntu:24.04
+        command: ["sh", "/scripts/fetch.sh"]
+        envFrom:
+        - configMapRef:
+            name: tensorfold-config
+        volumeMounts:
+        - { name: data, mountPath: /data }
+        - { name: scripts, mountPath: /scripts }
+      # 2. Pre-download the model into the Hugging Face cache (fast no-op when cached)
+      - name: pull-model
+        image: nvidia/cuda:13.0.2-runtime-ubuntu24.04
+        command: ["sh", "/scripts/pull.sh"]
+        envFrom:
+        - configMapRef:
+            name: tensorfold-config
+        env:
+        - name: HF_HOME
+          value: /data/huggingface
+        - name: HF_TOKEN
+          valueFrom:
+            secretKeyRef: { name: tensorfold-hf, key: token, optional: true }
+        resources:
+          limits:
+            nvidia.com/gpu: 1   # lets `tensorfold device` see the GPU
+        volumeMounts:
+        - { name: data, mountPath: /data }
+        - { name: scripts, mountPath: /scripts }
+      containers:
+      - name: engine
+        # CUDA 13.0 runtime (cuBLAS, NCCL) to match the release; the host's Jetson driver is injected by the nvidia runtime
+        image: nvidia/cuda:13.0.2-runtime-ubuntu24.04
+        command: ["sh", "/scripts/serve.sh"]
+        envFrom:
+        - configMapRef:
+            name: tensorfold-config
+        env:
+        - name: HF_HOME
+          value: /data/huggingface
+        - name: HOME
+          value: /data/home      # ~/.cache/tensorfold (packs, learned weights) lands on the volume
+        - name: NVIDIA_DRIVER_CAPABILITIES
+          value: compute,utility
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        # Model load can take many minutes on first start
+        startupProbe:
+          httpGet: { path: /health, port: http }
+          periodSeconds: 10
+          failureThreshold: 180   # up to 30 min
+        readinessProbe:
+          httpGet: { path: /health, port: http }
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: { path: /health, port: http }
+          periodSeconds: 30
+          failureThreshold: 5
+        resources:
+          requests:
+            cpu: "2"
+            memory: 24Gi        # turing-six's GPU shares the 64 GB with everything else (incl. Ollama)
+          limits:
+            nvidia.com/gpu: 1
+        volumeMounts:
+        - { name: data, mountPath: /data }
+        - { name: scripts, mountPath: /scripts }
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: tensorfold-data
+      - name: scripts
+        configMap:
+          name: tensorfold-scripts
+---
+# Cluster-internal only. The engine runs without an API key, so it is not exposed on the LAN.
+# In-cluster clients (e.g. Open WebUI): http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1
+apiVersion: v1
+kind: Service
+metadata:
+  name: tensorfold-engine
+  namespace: tensorfold
+spec:
+  type: ClusterIP
+  selector:
+    app: tensorfold-engine
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http
+    protocol: TCP

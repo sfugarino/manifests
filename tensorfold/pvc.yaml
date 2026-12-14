@@ -1,0 +1,29 @@
+# Both volumes use local-path, so they live on turing-six's NVMe (the pods are pinned there).
+---
+# Engine: TensorFold release binaries (/data/opt) and the Hugging Face model cache (/data/huggingface)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tensorfold-data
+  namespace: tensorfold
+spec:
+  storageClassName: local-path
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 200Gi
+---
+# Web UI: Python venv, saved conversations and settings (SQLite)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tensorfold-web-data
+  namespace: tensorfold
+spec:
+  storageClassName: local-path
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
