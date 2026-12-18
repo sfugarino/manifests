@@ -2,6 +2,11 @@ mode: standalone
 
 existingSecret: minio
 
+# No extra users. The chart's default "console" user has a published
+# password (console123) and consoleAdmin rights; log in to the console
+# with the root credentials from the minio Secret instead.
+users: []
+
 replicas: 1
 
 # Official quay.io/minio and docker.io/minio images are no longer publicly pullable.

@@ -5,7 +5,7 @@ This folder contains Kubernetes and Helm manifests to deploy MinIO in standalone
 ## Files in this directory
 
 - `pvc.yaml`: PersistentVolumeClaim named `s3-pvc` in namespace `minio` (100Gi, Longhorn).
-- `secret.yaml`: Kubernetes Secret named `minio` with MinIO root credentials.
+- `create-credentials.sh`: creates the `minio` Secret with the root login (random password, never stored in this repo).
 - `values.yaml`: Helm values used for MinIO deployment.
 - `install.sh`: Helm install/upgrade command.
 - `uninstall.sh`: Cleanup script.
@@ -16,7 +16,7 @@ This folder contains Kubernetes and Helm manifests to deploy MinIO in standalone
 - `kubectl` configured to access your k3s cluster.
 - `helm` installed.
 - A storage class named `longhorn` available in the cluster (used by `pvc.yaml`).
-- A node named `turing-four` if you keep the current `nodeSelector` in `values.yaml`.
+- A node named `turing-three` if you keep the current `nodeSelector` in `values.yaml`.
 
 ## 1) Add MinIO Helm repo
 
@@ -38,7 +38,7 @@ kubectl create namespace minio --dry-run=client -o yaml | kubectl apply -f -
 Apply the required objects before Helm install:
 
 ```bash
-kubectl apply -f secret.yaml
+./create-credentials.sh
 kubectl apply -f pvc.yaml
 ```
 
@@ -94,26 +94,22 @@ Then open:
 
 ## Credentials
 
-Credentials come from `secret.yaml`:
-
-- root user: `admin`
-- root password: `password`
-
-These are currently weak default credentials. Change them for any non-local environment.
-
-Example for updating values:
+The root login lives in the `minio` Secret, created by `create-credentials.sh`.
+Read it with:
 
 ```bash
-echo -n 'myadmin' | base64
-echo -n 'my-strong-password' | base64
+kubectl -n minio get secret minio -o jsonpath='{.data.rootUser}' | base64 -d; echo
+kubectl -n minio get secret minio -o jsonpath='{.data.rootPassword}' | base64 -d; echo
 ```
 
-Replace `rootUser` and `rootPassword` in `secret.yaml`, then re-apply:
+`values.yaml` sets `users: []`, so the chart does not create its default
+`console` user (published password, `consoleAdmin` rights). Log in to the
+console with the root login.
 
-```bash
-kubectl apply -f secret.yaml
-kubectl -n minio rollout restart statefulset minio
-```
+To rotate the root password: replace `rootPassword` in the Secret, then scale
+the deployment to 0 and back to 1. MinIO reads the root login at startup, and
+scaling (instead of a rolling restart) avoids two MinIO processes sharing the
+volume.
 
 ## Uninstall
 
