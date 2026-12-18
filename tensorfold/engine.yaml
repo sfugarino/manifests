@@ -110,15 +110,19 @@ spec:
         configMap:
           name: tensorfold-scripts
 ---
-# Cluster-internal only. Clients need the API key from the tensorfold-engine secret.
+# On the LAN through MetalLB; every route but /health needs the API key from the tensorfold-engine secret.
+# LAN clients:       http://10.0.0.238:8080/v1
 # In-cluster clients (e.g. Open WebUI): http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1
 apiVersion: v1
 kind: Service
 metadata:
   name: tensorfold-engine
   namespace: tensorfold
+  annotations:
+    # Pinned so LAN clients keep a stable address (the router's DHCP range still overlaps the MetalLB pool)
+    metallb.io/loadBalancerIPs: 10.0.0.238
 spec:
-  type: ClusterIP
+  type: LoadBalancer
   selector:
     app: tensorfold-engine
   ports:

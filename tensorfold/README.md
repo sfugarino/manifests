@@ -50,8 +50,8 @@ TensorFold has only fallback code for those formats on sm_80–89, and no record
 | `namespace.yaml` | `tensorfold` namespace |
 | `pvc.yaml` | `tensorfold-data` (200 Gi: binaries + model cache), `tensorfold-web-data` (5 Gi: UI venv + history), both local-path on turing-six |
 | `scripts-configmap.yaml` | Scripts: fetch + verify release, pull model, serve, install/run web UI |
-| `engine.yaml` | Engine Deployment (GPU, `runtimeClassName: nvidia`) + ClusterIP Service on 8080 |
-| `web.yaml` | Web UI Deployment + LoadBalancer Service on 8090 |
+| `engine.yaml` | Engine Deployment (GPU, `runtimeClassName: nvidia`) + LoadBalancer Service on 8080 (pinned to 10.0.0.238) |
+| `web.yaml` | Web UI Deployment + LoadBalancer Service on 8090 (pinned to 10.0.0.242) |
 
 How the engine starts:
 
@@ -63,9 +63,9 @@ There's no official TensorFold container image, so nothing needs building or pus
 
 ## Access
 
-- **Web UI:** `http://<LB IP>:8090`, with controls behind the token.
+- **Web UI:** `http://10.0.0.242:8090`, with controls behind the token.
+- **API on the LAN:** `http://10.0.0.238:8080/v1`, with the engine's API key.
 - **API, in cluster:** `http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1`. For example, add it in Open WebUI as an OpenAI connection with the engine's API key.
-- **API from your workstation:** `kubectl -n tensorfold port-forward svc/tensorfold-engine 8080`, then `http://127.0.0.1:8080/v1`.
 
 The engine requires an API key (TensorFold 1.4+ won't listen on `0.0.0.0` without one). `install.sh` generates it once into the `tensorfold-engine` secret; the web UI and `test.sh` read it from there. `/health` stays open.
 
@@ -73,7 +73,7 @@ The engine requires an API key (TensorFold 1.4+ won't listen on `0.0.0.0` withou
 kubectl -n tensorfold get secret tensorfold-engine -o jsonpath='{.data.api-key}' | base64 -d; echo
 ```
 
-The Service is still ClusterIP. To expose the API on the LAN, change its type; the key then protects it.
+Both LoadBalancer IPs are pinned with `metallb.io/loadBalancerIPs`. The router's DHCP range still overlaps the MetalLB pool (`10.0.0.236-254`), and the router once claimed an auto-assigned address (10.0.0.237), which made the web UI unreachable. Ending router DHCP at .235 or lower avoids this.
 
 ## Caveats
 
