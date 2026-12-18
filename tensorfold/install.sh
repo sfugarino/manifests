@@ -115,6 +115,7 @@ for _ in $(seq 30); do
   [[ -n "$IP" ]] && break
   sleep 2
 done
+ENGINE_IP="$(kubectl -n "$NS" get svc tensorfold-engine -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
 TOKEN="$(kubectl -n "$NS" get secret tensorfold-web -o jsonpath='{.data.token}' | base64 -d)"
 API_KEY="$(kubectl -n "$NS" get secret tensorfold-engine -o jsonpath='{.data.api-key}' | base64 -d)"
 
@@ -124,7 +125,8 @@ cat <<EOF
 
   Web UI:      http://${IP:-<pending LoadBalancer IP>}:8090
   UI token:    $TOKEN
-  Engine API:  http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1   (in-cluster only)
+  Engine API:  http://${ENGINE_IP:-<pending LoadBalancer IP>}:8080/v1   (LAN)
+               http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1   (in cluster)
   API key:     $API_KEY   (send as "Authorization: Bearer <key>")
 
   Smoke test:  $DIR/test.sh
