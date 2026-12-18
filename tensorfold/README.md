@@ -26,13 +26,19 @@ Set as environment variables when running `install.sh`. Re-running it applies th
 | Variable | Default | Notes |
 |---|---|---|
 | `TENSORFOLD_VERSION` | `1.4.5` | Release tag (without the `v`). Use 1.4.0 or later: 1.3.x `pull` hangs on Hugging Face's CDN ([#6716](https://github.com/ashhart/TensorFold/issues/6716)). |
-| `TENSORFOLD_MODEL` | `TensorFold/Qwen3.8-27B-MLX-4bit` | Repo id, optionally `@revision`, as listed in TensorFold's `docs/supported-models.md`. "MLX 4-bit" is the weight format; TensorFold serves it natively on CUDA. |
-| `TENSORFOLD_DRAFTER` | `z-lab/Qwen3.8-27B-DFlash2` | DFlash2 drafter for faster generation (speculative decoding). Pulled alongside the model and passed as `--drafter`. Set it empty (`TENSORFOLD_DRAFTER=`) for models without one. |
+| `TENSORFOLD_MODEL` | `TensorFold/Qwen4-35B-A3B-TFQ-4.05` | Repo id, optionally `@revision`. The default is Qwen4-35B-A3B (MoE, 3B active) in TensorFold's TFQ 4.05 bpw format, with a built-in MTP drafter. |
+| `TENSORFOLD_DRAFTER` | *(empty)* | Separate drafter for speculative decoding, pulled alongside the model and passed as `--drafter`. Only for models that need one, e.g. `z-lab/Qwen3.8-27B-DFlash2` with `TensorFold/Qwen3.8-27B-MLX-4bit`. |
 | `TENSORFOLD_CONTEXT` | `32768` | Prompt + reply tokens |
 | `TENSORFOLD_PARALLEL` | `2` | Concurrent requests |
 | `TENSORFOLD_PROMPT_CACHE_GIB` | `4` | TensorFold's default takes half the free unified memory, which would crowd out Ollama |
 | `TENSORFOLD_EXTRA_ARGS` | *(empty)* | Extra `serve` flags |
 | `HF_TOKEN` | *(unset)* | Only for gated Hugging Face models |
+
+The previous default, Qwen3.8-27B in MLX 4-bit with its DFlash2 drafter, is checked on this board (about 33 tokens/s):
+
+```bash
+TENSORFOLD_MODEL=TensorFold/Qwen3.8-27B-MLX-4bit TENSORFOLD_DRAFTER=z-lab/Qwen3.8-27B-DFlash2 ./install.sh
+```
 
 For a small, quick first test, use the 2B model. It's the closest checked configuration to this GPU: an sm_86 card with the same MLX 4-bit format.
 
@@ -80,7 +86,8 @@ Both LoadBalancer IPs are pinned with `metallb.io/loadBalancerIPs`. The router's
 - **Jetson/Orin is not an officially supported target.** Release binaries contain sm_80/86/120/121 GPU code. The Orin is sm_87, and CUDA's binary compatibility should run sm_86 code on it, but TensorFold hasn't tested it.
   If the engine fails to start, check `kubectl -n tensorfold logs deploy/tensorfold-engine -c pull-model` (the `tensorfold device` output) and `-c engine`.
 - **Memory is shared with Ollama.** turing-six's GPU uses the same 64 GB as everything else. Ollama keeps its own copy of `qwen3.8` (~17 GB) loaded for 24 h.
-  TensorFold's Qwen3.8-27B needs about 15 GiB of weights plus the drafter, context and the 4 GiB prompt cache. If you settle on one engine, stop the other's model to free the memory.
-- **The 27B has been checked on CUDA on a GB10 (sm_121), not on Ampere.** The DFlash2 drafter is passed explicitly, so if it won't load on the Orin, the engine fails at startup rather than silently running without it.
-  To serve without the drafter, set `TENSORFOLD_EXTRA_ARGS=--no-drafts` with `TENSORFOLD_DRAFTER=`.
+  The default Qwen4-35B-A3B TFQ 4.05 takes about 40 GB (19.5 GB of text weights plus the 20.5 GB FP8 PLE table, which on the Orin also lives in the shared memory), plus context and the 4 GiB prompt cache. Don't keep a large Ollama model loaded alongside it.
+  The 27B needs about 15 GiB of weights plus its drafter. If you settle on one engine, stop the other's model to free the memory.
+- **The Qwen4 TFQ checkpoints have been run on CUDA on Blackwell (RTX 5090, GB10), not on Ampere.** `tensorfold info` accepts the checkpoint here, but its TFQ v6 experts are untested on sm_87.
+  The 27B with DFlash2 is checked on this board. If a drafter won't load, set `TENSORFOLD_EXTRA_ARGS=--no-drafts` with `TENSORFOLD_DRAFTER=`.
 - **The web UI is a third-party-style frontend in TensorFold's repo** (working name, tested on Mac and DGX Spark). Here it watches the remote engine. Starting or switching engines from the UI only affects the UI pod, so change models with `TENSORFOLD_MODEL=… ./install.sh`.

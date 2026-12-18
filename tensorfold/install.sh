@@ -12,11 +12,12 @@ NODE=turing-six
 
 # 1.4.0+ needed: 1.3.x pull hangs when the HF CDN returns 16+ addresses (ashhart/TensorFold#6716)
 VERSION="${TENSORFOLD_VERSION:-1.4.5}"
-# Qwen3.8-27B, MLX affine 4-bit: served natively on CUDA (about 15 GiB of weights).
-MODEL="${TENSORFOLD_MODEL:-TensorFold/Qwen3.8-27B-MLX-4bit}"
-# DFlash2 speculative-decoding drafter for the 27B. TensorFold never downloads it on its own,
-# so it is pulled here. Set TENSORFOLD_DRAFTER= (empty) to skip it.
-DRAFTER="${TENSORFOLD_DRAFTER:-z-lab/Qwen3.8-27B-DFlash2}"
+# Qwen4-35B-A3B (MoE, 3B active), TFQ 4.05 bpw: ~40 GB of text weights incl. the host PLE (~42 GB download).
+# It carries its own MTP drafter, so no separate drafter is pulled.
+MODEL="${TENSORFOLD_MODEL:-TensorFold/Qwen4-35B-A3B-TFQ-4.05}"
+# Optional separate speculative-decoding drafter, pulled and passed as --drafter, e.g. for the 27B:
+#   TENSORFOLD_MODEL=TensorFold/Qwen3.8-27B-MLX-4bit TENSORFOLD_DRAFTER=z-lab/Qwen3.8-27B-DFlash2 ./install.sh
+DRAFTER="${TENSORFOLD_DRAFTER-}"
 CONTEXT="${TENSORFOLD_CONTEXT:-32768}"
 PARALLEL="${TENSORFOLD_PARALLEL:-2}"
 # Default would claim half of the remaining unified memory; keep room for Ollama on the same board.

@@ -45,18 +45,31 @@ data:
     echo "Installed TensorFold $V at $DEST"
 
   # Pre-downloads the model (and drafter, if set) into the Hugging Face cache so `serve` never stops to ask.
+  # A successful pull leaves a marker, and later starts skip that repo: re-running `pull` on a cached
+  # model re-hashes every file (two passes) and, in 1.4.5, grows to tens of GB of memory doing it.
+  # Delete the marker under /data/huggingface/.pulled to force a re-check.
   pull.sh: |
     #!/bin/sh
     set -eu
     TF="/data/opt/tensorfold-$TENSORFOLD_VERSION/bin/tensorfold-native"
+    MARKS=/data/huggingface/.pulled
+    pull_once() {
+      mark="$MARKS/$(printf '%s' "$1" | tr '/@' '__')"
+      if [ -f "$mark" ]; then
+        echo "--- $1 already pulled; skipping (rm $mark to re-check)"
+        return
+      fi
+      echo "--- pulling $1"
+      "$TF" pull "$1" </dev/null
+      mkdir -p "$MARKS"
+      date -u +%FT%TZ > "$mark"
+    }
     "$TF" --version
     echo "--- device check (does TensorFold support this GPU?)"
     "$TF" device || echo "WARNING: 'tensorfold device' reported a problem; see above"
-    echo "--- pulling $TENSORFOLD_MODEL"
-    "$TF" pull "$TENSORFOLD_MODEL" </dev/null
+    pull_once "$TENSORFOLD_MODEL"
     if [ -n "${TENSORFOLD_DRAFTER:-}" ]; then
-      echo "--- pulling drafter $TENSORFOLD_DRAFTER"
-      "$TF" pull "$TENSORFOLD_DRAFTER" </dev/null
+      pull_once "$TENSORFOLD_DRAFTER"
     fi
 
   # Starts the OpenAI-compatible server. Repo ids are passed without their @revision pins.
