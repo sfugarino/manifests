@@ -21,7 +21,7 @@ spec:
       containers:
       - name: ollama
         # Pinned: GPU backend selection on Jetson changes between releases
-        image: ollama/ollama:0.40.19
+        image: ollama/ollama:0.40.21
         env:
         - name: NVIDIA_DRIVER_CAPABILITIES
           value: compute,utility
@@ -83,6 +83,9 @@ kind: Service
 metadata:
   name: ollama
   namespace: ollama
+  annotations:
+    # Pinned: the router's DHCP range still overlaps the MetalLB pool and it has claimed auto-assigned IPs (10.0.0.237)
+    metallb.io/loadBalancerIPs: 10.0.0.246
 spec:
   type: LoadBalancer
   selector:
