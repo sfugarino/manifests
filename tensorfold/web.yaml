@@ -50,6 +50,9 @@ spec:
         - name: TENSORFOLD_WEB_TOKEN
           valueFrom:
             secretKeyRef: { name: tensorfold-web, key: token }
+        - name: TENSORFOLD_ENGINE_API_KEY      # written into the UI's settings by web.sh
+          valueFrom:
+            secretKeyRef: { name: tensorfold-engine, key: api-key }
         ports:
         - name: http
           containerPort: 8090
@@ -79,6 +82,9 @@ kind: Service
 metadata:
   name: tensorfold-web
   namespace: tensorfold
+  annotations:
+    # Pinned: the router claimed the auto-assigned 10.0.0.237 (its DHCP range still reaches into the MetalLB pool)
+    metallb.io/loadBalancerIPs: 10.0.0.242
 spec:
   type: LoadBalancer
   selector:
