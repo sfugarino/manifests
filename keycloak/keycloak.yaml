@@ -74,7 +74,10 @@ spec:
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
               value: "admin"
             - name: KC_BOOTSTRAP_ADMIN_PASSWORD
-              value: "admin"
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-credentials
+                  key: admin-password
             # In a production environment, add a TLS certificate to Keycloak to either end-to-end encrypt the traffic between
             # the client or Keycloak, or to encrypt the traffic between your proxy and Keycloak.
             # Respect the proxy headers forwarded by the reverse proxy
@@ -107,9 +110,11 @@ spec:
               value: 'postgres'
             - name: 'KC_DB'
               value: 'postgres'
-            # In a production environment, use a secret to store username and password to the database
             - name: 'KC_DB_PASSWORD'
-              value: 'keycloak'
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-credentials
+                  key: db-password
             - name: 'KC_DB_USERNAME'
               value: 'keycloak'
           ports:
@@ -186,7 +191,10 @@ spec:
             - name: POSTGRES_USER
               value: "keycloak"
             - name: POSTGRES_PASSWORD
-              value: "keycloak"
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-credentials
+                  key: db-password
             - name: POSTGRES_DB
               value: "keycloak"
           ports:
