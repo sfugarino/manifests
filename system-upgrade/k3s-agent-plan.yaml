@@ -1,0 +1,22 @@
+# Upgrades k3s on agent nodes, one at a time.
+# Only nodes labelled k3s-upgrade=true are touched (control-plane nodes never), e.g.:
+#   kubectl label node <node> k3s-upgrade=true
+# The node is cordoned, not drained: restarting the k3s agent leaves running containers up,
+# and draining would stall on Longhorn's instance-manager PodDisruptionBudgets.
+# The job uncordons the node when it's done; remove the label afterwards.
+apiVersion: upgrade.cattle.io/v1
+kind: Plan
+metadata:
+  name: k3s-agent
+  namespace: system-upgrade
+spec:
+  version: v1.37.2+k3s1
+  concurrency: 1
+  cordon: true
+  serviceAccountName: system-upgrade
+  nodeSelector:
+    matchExpressions:
+    - { key: k3s-upgrade, operator: In, values: ["true"] }
+    - { key: node-role.kubernetes.io/control-plane, operator: DoesNotExist }
+  upgrade:
+    image: rancher/k3s-upgrade
