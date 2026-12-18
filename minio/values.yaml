@@ -46,21 +46,33 @@ consoleService:
     # Pinned to its existing address: the router's DHCP range still overlaps the MetalLB pool
     metallb.io/loadBalancerIPs: 10.0.0.249
 
-# Post-install job (mc: buckets/users/policies) runs on turing-two.
+# Post-install job (mc: buckets/users/policies)
 postJob:
   nodeSelector:
-    kubernetes.io/hostname: turing-two
+    homelab/stateful: "true"
 
+# Standalone MinIO on a ReadWriteOnce volume: never run two pods at once
+# (the chart default is RollingUpdate with maxSurge 100%).
+deploymentUpdate:
+  type: Recreate
+
+# Any node in the stateful group (kubectl label node <name> homelab/stateful=true);
+# the Longhorn volume follows the pod. The group leaves out latte-panda, whose
+# node DNS (systemd-resolved) can't resolve external registries.
 nodeSelector:
-  kubernetes.io/hostname: turing-three
+  homelab/stateful: "true"
 
-# latte-panda's node DNS (systemd-resolved) can't resolve external registries; never schedule there.
+podLabels:
+  homelab/stateful-app: "true"
+
+# Prefer not to share a node with the other single-replica stateful apps
 affinity:
-  nodeAffinity:
-    requiredDuringSchedulingIgnoredDuringExecution:
-      nodeSelectorTerms:
-        - matchExpressions:
-            - key: kubernetes.io/hostname
-              operator: NotIn
-              values: ["latte-panda"]
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchLabels:
+              homelab/stateful-app: "true"
+          topologyKey: kubernetes.io/hostname
 
