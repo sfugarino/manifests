@@ -130,6 +130,10 @@ spec:
         app: kubernetes-mcp-server
     spec:
       serviceAccountName: k8s-mcp-sa
+      # Stateless: any arm64 node. Not latte-panda (amd64), whose node DNS
+      # can't reliably resolve external registries like quay.io.
+      nodeSelector:
+        kubernetes.io/arch: arm64
       containers:
         - name: mcp-server
           image: quay.io/containers/kubernetes_mcp_server:latest
