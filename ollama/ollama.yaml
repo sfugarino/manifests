@@ -33,9 +33,9 @@ spec:
         # Two concurrent requests (e.g. Open WebUI + another client) instead of queueing
         - name: OLLAMA_NUM_PARALLEL
           value: "2"
-        # Prevent the model from unloading after the default 5m
+        # Unload an idle model after 10m: TensorFold shares this board's unified memory
         - name: OLLAMA_KEEP_ALIVE
-          value: "24h"
+          value: "10m"
         # Persist JIT-compiled CUDA kernels across restarts (avoids slow first request)
         - name: CUDA_CACHE_PATH
           value: /root/.ollama/cuda-cache
