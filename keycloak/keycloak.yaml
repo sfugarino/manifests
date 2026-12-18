@@ -2,8 +2,12 @@ apiVersion: v1
 kind: Service
 metadata:
   name: keycloak
+  namespace: keycloak
   labels:
     app: keycloak
+  annotations:
+    # Pinned to the address it already had: the router's DHCP range still overlaps the MetalLB pool
+    metallb.io/loadBalancerIPs: 10.0.0.236
 spec:
   ports:
     - protocol: TCP
@@ -24,6 +28,7 @@ metadata:
   labels:
     app: keycloak
   name: keycloak-discovery
+  namespace: keycloak
 spec:
   selector:
     app: keycloak
@@ -36,6 +41,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: keycloak
+  namespace: keycloak
   labels:
     app: keycloak
 spec:
@@ -60,7 +66,6 @@ spec:
                     values:
                       - turing-two
                       - turing-three
-                      - turing-four
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:26.5.1
@@ -142,16 +147,20 @@ spec:
               cpu: 500m
               memory: 1700Mi
 ---
-# This is deployment of PostgreSQL with an ephemeral storage for testing: Once the Pod stops, the data is lost.
-# For a production setup, replace it with a database setup that persists your data.
+# PostgreSQL for Keycloak. Data lives on the Longhorn PVC pg-pvc-lh (see pg-pvc-lh.yaml).
+# NOTE: no Longhorn backup target is configured; losing the volume loses all realms/users.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: postgres
+  namespace: keycloak
   labels:
     app: postgres
 spec:
   replicas: 1
+  # RWO volume: stop the old pod before starting the new one.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: postgres
@@ -170,7 +179,6 @@ spec:
                     values:
                       - turing-two
                       - turing-three
-                      - turing-four
       containers:
         - name: postgres
           image: mirror.gcr.io/postgres:17
@@ -181,8 +189,6 @@ spec:
               value: "keycloak"
             - name: POSTGRES_DB
               value: "keycloak"
-            - name: POSTGRES_LOG_STATEMENT
-              value: "all"
           ports:
             - name: postgres
               containerPort: 5432
@@ -202,6 +208,7 @@ metadata:
   labels:
     app: postgres
   name: postgres
+  namespace: keycloak
 spec:
   selector:
     app: postgres
@@ -209,4 +216,5 @@ spec:
     - protocol: TCP
       port: 5432
       targetPort: 5432
-  type: LoadBalancer
+  # In-cluster only: Keycloak connects via the 'postgres' service name.
+  type: ClusterIP
