@@ -3,6 +3,9 @@ kind: Service
 metadata:
   name: open-webui-tcp
   namespace: open-webui
+  annotations:
+    # Pinned to its existing address: the router's DHCP range still overlaps the MetalLB pool
+    metallb.io/loadBalancerIPs: 10.0.0.239
 spec:
   type: LoadBalancer
   ports:

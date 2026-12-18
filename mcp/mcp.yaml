@@ -160,6 +160,9 @@ kind: Service
 metadata:
   name: kubernetes-mcp-server
   namespace: mcp-tools
+  annotations:
+    # Pinned to its existing address: the router's DHCP range still overlaps the MetalLB pool
+    metallb.io/loadBalancerIPs: 10.0.0.248
 spec:
   type: LoadBalancer
   selector:

@@ -114,6 +114,9 @@ kind: Service
 metadata:
   name: my-func2-app-http
   namespace: default
+  annotations:
+    # Pinned to its existing address: the router's DHCP range still overlaps the MetalLB pool
+    metallb.io/loadBalancerIPs: 10.0.0.245
 spec:
   ports:
   - port: 80
