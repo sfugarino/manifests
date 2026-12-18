@@ -9,7 +9,7 @@ metadata:
     app: tensorfold-engine
 spec:
   replicas: 1
-  # First start downloads the release + ~15 GiB of model; the 600s default would mark the rollout failed
+  # First start downloads the release + ~42 GB of model; the 600s default would mark the rollout failed
   progressDeadlineSeconds: 3600
   strategy:
     type: Recreate          # one GPU, one RWO volume
