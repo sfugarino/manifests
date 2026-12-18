@@ -97,9 +97,25 @@ data:
     touch "$VENV/.install-complete"
     echo "Installed TensorFold Web $V"
 
+  # Puts the engine's API key into the UI's settings ($HOME/.config/tensorfold-web/settings.json),
+  # keeping any other settings saved from the UI. The UI's proxy then sends it to the engine.
   web.sh: |
     #!/bin/sh
     set -eu
+    "/data/venv-$TENSORFOLD_VERSION/bin/python" - <<'PY'
+    import json, os, pathlib
+    p = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "tensorfold-web" / "settings.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        s = json.loads(p.read_text())
+    except (FileNotFoundError, ValueError):
+        s = {}
+    s["api_key"] = os.environ["TENSORFOLD_ENGINE_API_KEY"]
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(s, indent=2))
+    tmp.chmod(0o600)
+    tmp.replace(p)
+    PY
     exec "/data/venv-$TENSORFOLD_VERSION/bin/tensorfold-web" \
       --engine-url "http://tensorfold-engine.tensorfold.svc.cluster.local:8080" \
       --host 0.0.0.0 \

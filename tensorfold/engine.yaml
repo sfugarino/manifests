@@ -73,6 +73,10 @@ spec:
           value: /data/home      # ~/.cache/tensorfold (packs, learned weights) lands on the volume
         - name: NVIDIA_DRIVER_CAPABILITIES
           value: compute,utility
+        # Required since 1.4: the engine won't bind 0.0.0.0 without a key. /health stays open for the probes.
+        - name: TENSORFOLD_API_KEY
+          valueFrom:
+            secretKeyRef: { name: tensorfold-engine, key: api-key }
         ports:
         - name: http
           containerPort: 8080
@@ -106,7 +110,7 @@ spec:
         configMap:
           name: tensorfold-scripts
 ---
-# Cluster-internal only. The engine runs without an API key, so it is not exposed on the LAN.
+# Cluster-internal only. Clients need the API key from the tensorfold-engine secret.
 # In-cluster clients (e.g. Open WebUI): http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1
 apiVersion: v1
 kind: Service

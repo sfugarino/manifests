@@ -25,7 +25,7 @@ Set as environment variables when running `install.sh`. Re-running it applies th
 
 | Variable | Default | Notes |
 |---|---|---|
-| `TENSORFOLD_VERSION` | `1.3.7` | Release tag (without the `v`) |
+| `TENSORFOLD_VERSION` | `1.4.5` | Release tag (without the `v`). Use 1.4.0 or later: 1.3.x `pull` hangs on Hugging Face's CDN ([#6716](https://github.com/ashhart/TensorFold/issues/6716)). |
 | `TENSORFOLD_MODEL` | `TensorFold/Qwen3.8-27B-MLX-4bit` | Repo id, optionally `@revision`, as listed in TensorFold's `docs/supported-models.md`. "MLX 4-bit" is the weight format; TensorFold serves it natively on CUDA. |
 | `TENSORFOLD_DRAFTER` | `z-lab/Qwen3.8-27B-DFlash2` | DFlash2 drafter for faster generation (speculative decoding). Pulled alongside the model and passed as `--drafter`. Set it empty (`TENSORFOLD_DRAFTER=`) for models without one. |
 | `TENSORFOLD_CONTEXT` | `32768` | Prompt + reply tokens |
@@ -64,11 +64,16 @@ There's no official TensorFold container image, so nothing needs building or pus
 ## Access
 
 - **Web UI:** `http://<LB IP>:8090`, with controls behind the token.
-- **API, in cluster:** `http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1`. For example, add it in Open WebUI as an OpenAI connection with any API key.
+- **API, in cluster:** `http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1`. For example, add it in Open WebUI as an OpenAI connection with the engine's API key.
 - **API from your workstation:** `kubectl -n tensorfold port-forward svc/tensorfold-engine 8080`, then `http://127.0.0.1:8080/v1`.
 
-The engine runs without an API key, so it is deliberately **not** exposed on the LAN.
-To expose it, start it with a key: add `--api-key-file`, or set `TENSORFOLD_API_KEY` from a Secret. Then change the Service type.
+The engine requires an API key (TensorFold 1.4+ won't listen on `0.0.0.0` without one). `install.sh` generates it once into the `tensorfold-engine` secret; the web UI and `test.sh` read it from there. `/health` stays open.
+
+```bash
+kubectl -n tensorfold get secret tensorfold-engine -o jsonpath='{.data.api-key}' | base64 -d; echo
+```
+
+The Service is still ClusterIP. To expose the API on the LAN, change its type; the key then protects it.
 
 ## Caveats
 

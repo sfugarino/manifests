@@ -10,12 +10,13 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NS=tensorfold
 NODE=turing-six
 
-VERSION="${TENSORFOLD_VERSION:-1.3.7}"
+# 1.4.0+ needed: 1.3.x pull hangs when the HF CDN returns 16+ addresses (ashhart/TensorFold#6716)
+VERSION="${TENSORFOLD_VERSION:-1.4.5}"
 # Qwen3.8-27B, MLX affine 4-bit: served natively on CUDA (about 15 GiB of weights).
 MODEL="${TENSORFOLD_MODEL:-TensorFold/Qwen3.8-27B-MLX-4bit}"
 # DFlash2 speculative-decoding drafter for the 27B. TensorFold never downloads it on its own,
 # so it is pulled here. Set TENSORFOLD_DRAFTER= (empty) to skip it.
-DRAFTER="${TENSORFOLD_DRAFTER-z-lab/Qwen3.8-27B-DFlash2}"
+DRAFTER="${TENSORFOLD_DRAFTER:-z-lab/Qwen3.8-27B-DFlash2}"
 CONTEXT="${TENSORFOLD_CONTEXT:-32768}"
 PARALLEL="${TENSORFOLD_PARALLEL:-2}"
 # Default would claim half of the remaining unified memory; keep room for Ollama on the same board.
@@ -60,6 +61,12 @@ kubectl -n "$NS" create configmap tensorfold-config \
 if ! kubectl -n "$NS" get secret tensorfold-web >/dev/null 2>&1; then
   kubectl -n "$NS" create secret generic tensorfold-web --from-literal=token="$(openssl rand -hex 24)"
   echo "generated web UI token"
+fi
+
+# Engine API key: TensorFold 1.4+ refuses to listen on 0.0.0.0 without one. Generated once, then kept.
+if ! kubectl -n "$NS" get secret tensorfold-engine >/dev/null 2>&1; then
+  kubectl -n "$NS" create secret generic tensorfold-engine --from-literal=api-key="tf-$(openssl rand -hex 24)"
+  echo "generated engine API key"
 fi
 
 # Optional Hugging Face token for gated models
@@ -109,6 +116,7 @@ for _ in $(seq 30); do
   sleep 2
 done
 TOKEN="$(kubectl -n "$NS" get secret tensorfold-web -o jsonpath='{.data.token}' | base64 -d)"
+API_KEY="$(kubectl -n "$NS" get secret tensorfold-engine -o jsonpath='{.data.api-key}' | base64 -d)"
 
 say "TensorFold is running"
 kubectl -n "$NS" get pods -o wide
@@ -117,6 +125,7 @@ cat <<EOF
   Web UI:      http://${IP:-<pending LoadBalancer IP>}:8090
   UI token:    $TOKEN
   Engine API:  http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1   (in-cluster only)
+  API key:     $API_KEY   (send as "Authorization: Bearer <key>")
 
   Smoke test:  $DIR/test.sh
 EOF
