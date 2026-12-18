@@ -57,15 +57,21 @@ spec:
         app: keycloak
     spec:
       affinity:
+        # Any node in the stateful group (kubectl label node <name> homelab/stateful=true)
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
               - matchExpressions:
-                  - key: kubernetes.io/hostname
+                  - key: homelab/stateful
                     operator: In
-                    values:
-                      - turing-two
-                      - turing-three
+                    values: ["true"]
+        # Never put both replicas on the same node, so losing or draining one node keeps Keycloak up
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: keycloak
+              topologyKey: kubernetes.io/hostname
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:26.5.1
@@ -151,6 +157,18 @@ spec:
             requests:
               cpu: 500m
               memory: 1700Mi
+---
+# Keep at least one Keycloak replica running through node drains
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: keycloak
+  namespace: keycloak
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: keycloak
 ---
 # PostgreSQL for Keycloak. Data lives on the Longhorn PVC pg-pvc-lh (see pg-pvc-lh.yaml).
 # NOTE: no Longhorn backup target is configured; losing the volume loses all realms/users.

@@ -7,3 +7,8 @@ service:
     annotations:
       # Pinned to its existing address: the router's DHCP range still overlaps the MetalLB pool
       metallb.io/loadBalancerIPs: 10.0.0.240
+defaultSettings:
+  # When a node goes down, force-delete its StatefulSet/Deployment pods so they
+  # can restart elsewhere and reattach their volumes (default "do-nothing"
+  # leaves them stuck until the node returns). Also set live on 2026-12-18.
+  nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod
