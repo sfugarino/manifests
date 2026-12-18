@@ -191,17 +191,26 @@ spec:
     metadata:
       labels:
         app: postgres
+        homelab/stateful-app: "true"
     spec:
       affinity:
+        # Any node in the stateful group; the Longhorn volume follows the pod
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
               - matchExpressions:
-                  - key: kubernetes.io/hostname
+                  - key: homelab/stateful
                     operator: In
-                    values:
-                      - turing-two
-                      - turing-three
+                    values: ["true"]
+        # Prefer not to share a node with the other single-replica stateful apps
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    homelab/stateful-app: "true"
+                topologyKey: kubernetes.io/hostname
       containers:
         - name: postgres
           image: mirror.gcr.io/postgres:17
