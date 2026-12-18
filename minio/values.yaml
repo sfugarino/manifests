@@ -37,6 +37,9 @@ metrics:
 consoleService:
   type: LoadBalancer
   port: 9001
+  annotations:
+    # Pinned to its existing address: the router's DHCP range still overlaps the MetalLB pool
+    metallb.io/loadBalancerIPs: 10.0.0.249
 
 # Post-install job (mc: buckets/users/policies) runs on turing-two.
 postJob:

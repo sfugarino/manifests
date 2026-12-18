@@ -4,3 +4,6 @@ global:
 service:
   ui:
     type: LoadBalancer
+    annotations:
+      # Pinned to its existing address: the router's DHCP range still overlaps the MetalLB pool
+      metallb.io/loadBalancerIPs: 10.0.0.240
