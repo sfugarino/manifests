@@ -1,0 +1,85 @@
+# The sa password comes from the mssql-secret Secret, created by create-credentials.sh
+# (never stored in this repo).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mssql-deployment
+  namespace: mssql
+spec:
+  replicas: 1
+  # One replica on a ReadWriteOnce volume: stop the old pod before starting the new one
+  strategy:
+    type: Recreate
+  selector:
+     matchLabels:
+       app: mssql
+  template:
+    metadata:
+      labels:
+        app: mssql
+        homelab/stateful-app: "true"
+    spec:
+      # Any node in the stateful group; the Longhorn volume follows the pod
+      nodeSelector:
+        homelab/stateful: "true"
+      affinity:
+        # Prefer not to share a node with the other single-replica stateful apps
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  homelab/stateful-app: "true"
+              topologyKey: kubernetes.io/hostname
+      terminationGracePeriodSeconds: 30
+      hostname: mssqlinst
+      securityContext:
+        fsGroup: 10001
+      containers:
+      - name: mssql
+        image: mcr.microsoft.com/azure-sql-edge
+        resources:
+          requests:
+            memory: "2G"
+            cpu: "2000m"
+          limits:
+            memory: "2G"
+            cpu: "2000m"
+        ports:
+        - containerPort: 1433
+        env:
+        - name: MSSQL_PID
+          value: "Developer"
+        - name: ACCEPT_EULA
+          value: "Y"
+        - name: MSSQL_SA_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mssql-secret
+              key: MSSQL_SA_PASSWORD
+        volumeMounts:
+        - name: mssqldb
+          mountPath: /var/opt/mssql/data
+      volumes:
+      - name: mssqldb
+        persistentVolumeClaim:
+          claimName: mssql-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mssql
+  namespace: mssql
+  annotations:
+    # Pinned to its existing address: the router's DHCP range still overlaps the MetalLB pool
+    metallb.io/loadBalancerIPs: 10.0.0.243
+spec:
+  selector:
+    app: mssql
+  ports:
+    - protocol: TCP
+      port: 1433
+      targetPort: 1433
+  type: LoadBalancer
+

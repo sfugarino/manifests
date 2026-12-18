@@ -5,6 +5,9 @@ metadata:
   namespace: azurite
 spec:
   replicas: 1
+  # One replica on a ReadWriteOnce volume: stop the old pod before starting the new one
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       tier: backend
@@ -14,9 +17,21 @@ spec:
       labels:
         tier: backend
         app: storage-azurite
+        homelab/stateful-app: "true"
     spec:
+      # Any node in the stateful group; the Longhorn volume follows the pod
       nodeSelector:
-        kubernetes.io/hostname: turing-four
+        homelab/stateful: "true"
+      affinity:
+        # Prefer not to share a node with the other single-replica stateful apps
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  homelab/stateful-app: "true"
+              topologyKey: kubernetes.io/hostname
       volumes:
       - name: azurite-persistent-storage
         persistentVolumeClaim:
