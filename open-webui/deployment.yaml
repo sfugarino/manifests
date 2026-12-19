@@ -98,6 +98,6 @@ spec:
       - name: data
         persistentVolumeClaim:
           # Longhorn (see longhorn-pvc.yaml). Data was copied from the old local-path
-          # claim open-webui-pvc on turing-six on 2026-12-18; that claim is kept as a fallback.
+          # claim open-webui-pvc on turing-six on 2026-12-18; that claim was deleted the same day.
           claimName: open-webui-longhorn-pvc
 
