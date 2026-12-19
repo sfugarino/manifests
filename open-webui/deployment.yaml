@@ -40,6 +40,15 @@ spec:
           value: "False" # no need to login to Open WebUI
         - name: ENABLE_RAG_WEB_SEARCH
           value: "True"
+        # Document embeddings run in Ollama on turing-six's GPU. These only seed a fresh install:
+        # once saved, the values in webui.db (Admin > Settings > Documents) take precedence.
+        # Changing the model means re-indexing: its vector size must match the stored collections.
+        - name: RAG_EMBEDDING_ENGINE
+          value: ollama
+        - name: RAG_EMBEDDING_MODEL
+          value: nomic-embed-text:latest
+        - name: RAG_OLLAMA_BASE_URL
+          value: http://10.0.0.246:11434
         - name: ENABLE_OTEL
           value: "true"
         - name: ENABLE_OTEL_TRACES
