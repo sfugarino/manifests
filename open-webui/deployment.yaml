@@ -8,21 +8,32 @@ spec:
     matchLabels:
       app: open-webui
   replicas: 1
+  # One replica on a ReadWriteOnce volume (SQLite inside): stop the old pod before starting the new one
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0
+    type: Recreate
   template:
     metadata:
       labels:
         app: open-webui
+        homelab/stateful-app: "true"
     spec:
+      # Any node in the stateful group; the Longhorn volume follows the pod.
+      # Not turing-six: its Jetson kernel has no iSCSI, so Longhorn can't attach volumes there.
       nodeSelector:
-        kubernetes.io/hostname: turing-four
+        homelab/stateful: "true"
+      affinity:
+        # Prefer not to share a node with the other single-replica stateful apps
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  homelab/stateful-app: "true"
+              topologyKey: kubernetes.io/hostname
       containers:
       - name: open-webui
-        image: ghcr.io/open-webui/open-webui:v0.5.16
+        image: ghcr.io/open-webui/open-webui:v0.13.5-cuda
         imagePullPolicy: IfNotPresent
         env:
         - name: WEBUI_AUTH
@@ -77,5 +88,7 @@ spec:
       volumes:
       - name: data
         persistentVolumeClaim:
+          # Longhorn (see longhorn-pvc.yaml). Data was copied from the old local-path
+          # claim open-webui-pvc on turing-six on 2026-12-18; that claim is kept as a fallback.
           claimName: open-webui-longhorn-pvc
 
