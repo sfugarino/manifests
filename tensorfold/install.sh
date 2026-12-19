@@ -21,7 +21,12 @@ DRAFTER="${TENSORFOLD_DRAFTER-}"
 CONTEXT="${TENSORFOLD_CONTEXT:-32768}"
 PARALLEL="${TENSORFOLD_PARALLEL:-2}"
 # Default would claim half of the remaining unified memory; keep room for Ollama on the same board.
-PROMPT_CACHE_GIB="${TENSORFOLD_PROMPT_CACHE_GIB:-4}"
+# 4 GiB filled up and evicted long prompts (each kept prompt state is ~200 MB for Qwen4).
+PROMPT_CACHE_GIB="${TENSORFOLD_PROMPT_CACHE_GIB:-8}"
+# Optional: a directory on the data volume (e.g. /data/prompt-cache) for prompt states evicted from memory.
+# Off by default: in 1.4.5 it runs on --learn, and Qwen4 refuses to start with it
+# ("Qwen4: --learn and --learn-conversations are unsupported").
+PROMPT_CACHE_DISK="${TENSORFOLD_PROMPT_CACHE_DISK-}"
 EXTRA_ARGS="${TENSORFOLD_EXTRA_ARGS:-}"
 WAIT_TIMEOUT="${TENSORFOLD_WAIT_TIMEOUT:-60m}"
 
@@ -55,6 +60,7 @@ kubectl -n "$NS" create configmap tensorfold-config \
   --from-literal=TENSORFOLD_CONTEXT="$CONTEXT" \
   --from-literal=TENSORFOLD_PARALLEL="$PARALLEL" \
   --from-literal=TENSORFOLD_PROMPT_CACHE_GIB="$PROMPT_CACHE_GIB" \
+  --from-literal=TENSORFOLD_PROMPT_CACHE_DISK="$PROMPT_CACHE_DISK" \
   --from-literal=TENSORFOLD_EXTRA_ARGS="$EXTRA_ARGS" \
   --dry-run=client -o yaml | kubectl apply -f -
 

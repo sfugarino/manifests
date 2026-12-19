@@ -30,7 +30,8 @@ Set as environment variables when running `install.sh`. Re-running it applies th
 | `TENSORFOLD_DRAFTER` | *(empty)* | Separate drafter for speculative decoding, pulled alongside the model and passed as `--drafter`. Only for models that need one, e.g. `z-lab/Qwen3.8-27B-DFlash2` with `TensorFold/Qwen3.8-27B-MLX-4bit`. |
 | `TENSORFOLD_CONTEXT` | `32768` | Prompt + reply tokens |
 | `TENSORFOLD_PARALLEL` | `2` | Concurrent requests |
-| `TENSORFOLD_PROMPT_CACHE_GIB` | `4` | TensorFold's default takes half the free unified memory, which would crowd out Ollama |
+| `TENSORFOLD_PROMPT_CACHE_GIB` | `8` | In-memory prompt cache. TensorFold's default takes half the free unified memory, which would crowd out Ollama. 4 filled up and evicted long prompts (a Qwen4 prompt state is ~200 MB) |
+| `TENSORFOLD_PROMPT_CACHE_DISK` | *(empty)* | Directory (e.g. `/data/prompt-cache`) for prompt states evicted from memory, passed as `--prompt-cache-disk`. Leave it empty for Qwen4: in 1.4.5 the disk cache runs on `--learn`, and Qwen4 exits at startup with "--learn and --learn-conversations are unsupported" |
 | `TENSORFOLD_EXTRA_ARGS` | *(empty)* | Extra `serve` flags |
 | `HF_TOKEN` | *(unset)* | Only for gated Hugging Face models |
 

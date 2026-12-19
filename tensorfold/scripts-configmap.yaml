@@ -85,6 +85,10 @@ data:
     else
       set --
     fi
+    if [ -n "${TENSORFOLD_PROMPT_CACHE_DISK:-}" ]; then
+      mkdir -p "$TENSORFOLD_PROMPT_CACHE_DISK"
+      set -- "$@" --prompt-cache-disk "$TENSORFOLD_PROMPT_CACHE_DISK"
+    fi
     # shellcheck disable=SC2086 # EXTRA_ARGS is intentionally word-split
     exec "$TF" serve "$MODEL" "$@" \
       --host 0.0.0.0 --port 8080 \
