@@ -49,6 +49,20 @@ spec:
           value: nomic-embed-text:latest
         - name: RAG_OLLAMA_BASE_URL
           value: http://10.0.0.246:11434
+        # Background tasks (chat titles, search queries) run on a small Ollama model, so they don't
+        # share TensorFold's GPU with the chat itself. Thinking off: with it on, qwen3.5:2b took over
+        # 120 s per title. Like the settings above, these only seed a fresh install (webui.db wins),
+        # and the model must already be pulled in Ollama (ollama pull qwen3.5:2b).
+        - name: TASK_MODEL
+          value: qwen3.5:2b
+        - name: TASK_MODEL_EXTERNAL
+          value: qwen3.5:2b
+        - name: TASK_MODEL_PARAMS
+          value: '{"think": false}'
+        - name: ENABLE_TAGS_GENERATION
+          value: "False"
+        - name: ENABLE_FOLLOW_UP_GENERATION
+          value: "False"
         - name: ENABLE_OTEL
           value: "true"
         - name: ENABLE_OTEL_TRACES
