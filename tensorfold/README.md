@@ -124,4 +124,5 @@ Both LoadBalancer IPs are pinned with `metallb.io/loadBalancerIPs`. The router's
   | DFlash2, `FAST_PROJ` + `FUSED_ARGMAX` | 10.3 | 6.1 | 28 |
 
   All four made the same correct tool call. The drafter is still on the volume; `TENSORFOLD_DRAFTER=RadixArk/Qwen4-35B-A3B-Dflash2` turns it on.
+- **TensorFold Web is patched locally to skip its "Graphics backend" check.** In 1.4.5 that setup check looks for a GPU in the web pod even when the engine is remote (every other check skips itself then), so it always failed here with "No Apple Silicon GPU, no NVIDIA GPU and no AMD GPU found". `web-install.sh` changes one line of `diagnostic.py` on every start; after a version bump its log says whether the patch still applies.
 - **The web UI is a third-party-style frontend in TensorFold's repo** (working name, tested on Mac and DGX Spark). Here it watches the remote engine. Starting or switching engines from the UI only affects the UI pod, so change models with `TENSORFOLD_MODEL=… ./install.sh`.

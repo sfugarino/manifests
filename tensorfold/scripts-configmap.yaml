@@ -105,14 +105,32 @@ data:
     VENV="/data/venv-$V"
     if [ -f "$VENV/.install-complete" ]; then
       echo "TensorFold Web $V already installed"
-      exit 0
+    else
+      rm -rf "$VENV"
+      python -m venv "$VENV"
+      "$VENV/bin/pip" install --no-cache-dir --quiet \
+        "tensorfold-web @ https://github.com/ashhart/TensorFold/archive/refs/tags/v$V.tar.gz#subdirectory=web"
+      touch "$VENV/.install-complete"
+      echo "Installed TensorFold Web $V"
     fi
-    rm -rf "$VENV"
-    python -m venv "$VENV"
-    "$VENV/bin/pip" install --no-cache-dir --quiet \
-      "tensorfold-web @ https://github.com/ashhart/TensorFold/archive/refs/tags/v$V.tar.gz#subdirectory=web"
-    touch "$VENV/.install-complete"
-    echo "Installed TensorFold Web $V"
+
+    # Local patch, applied on every start: the setup check "Graphics backend" looks for a GPU in this pod even when
+    # the engine is remote (every other check skips itself then), so it always fails here. Skip it in remote mode.
+    # If a release changes this code, the patch reports that it no longer applies and leaves the file alone.
+    "$VENV/bin/python" - <<'PY'
+    import pathlib, tensorfold_web.diagnostic as d
+    p = pathlib.Path(d.__file__)
+    s = p.read_text()
+    old = "return [backend_check(machine), engine_installed_check(machine, remote),"
+    new = "return ([] if remote else [backend_check(machine)]) + [engine_installed_check(machine, remote),"
+    if new in s:
+        print("remote GPU-check patch already applied")
+    elif old in s:
+        p.write_text(s.replace(old, new))
+        print("applied remote GPU-check patch")
+    else:
+        print("WARNING: remote GPU-check patch no longer applies to this version; the Graphics backend check is unpatched")
+    PY
 
   # Puts the engine's API key into the UI's settings ($HOME/.config/tensorfold-web/settings.json),
   # keeping any other settings saved from the UI. The UI's proxy then sends it to the engine.
