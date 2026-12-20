@@ -1,7 +1,7 @@
 # ComfyUI on k3s (turing-six)
 
 [ComfyUI](https://github.com/comfyanonymous/ComfyUI) generates images on turing-six's GPU (the Jetson AGX Orin),
-next to TensorFold and Ollama. Open WebUI uses it as its image engine, and its workflows can call Ollama.
+next to TensorFold and Ollama. Open WebUI uses it as its image engine, and its workflows can call TensorFold and Ollama.
 
 ## Install
 
@@ -50,6 +50,29 @@ A 1024x1024 image takes about 23 seconds. That setting lives in Open WebUI's dat
 The `comfyui-ollama` nodes let a workflow call an Ollama model, for example to expand a short prompt into a detailed
 one before it goes to the sampler. The install step changes the nodes' default server from `http://127.0.0.1:11434`
 (the pod itself) to `http://ollama.ollama.svc.cluster.local:11434`.
+
+## TensorFold node
+
+"TensorFold Chat" (category TensorFold) sends a prompt to the TensorFold engine and outputs the reply as text.
+Its default system prompt makes it a prompt writer: connect its `text` output to a CLIP Text Encode node's `text`
+input, type a short idea, and Qwen3.6 writes the detailed SDXL prompt. Add a Preview Any node on the same output to
+see what it wrote. "a cozy cabin in the mountains" to a finished image took 32 seconds.
+
+- It asks the engine which model it serves on every run, so it follows `tensorfold/switch-model.sh`.
+- ComfyUI caches a node's output while its inputs stay the same: change `seed` for a new reply.
+- `thinking` is off by default; with it on, reasoning counts against `max_tokens`.
+- The node is one file, `tensorfold_node.py` in `scripts-configmap.yaml`, copied into `custom_nodes/tensorfold` on
+  every start. Edit the ConfigMap, apply it, and restart the pod to change it.
+
+It needs the engine's API key in this namespace. The key isn't in git; copy it from the engine's secret once:
+
+```bash
+kubectl -n tensorfold get secret tensorfold-engine -o jsonpath='{.data.api-key}' | base64 -d \
+  | kubectl -n comfyui create secret generic tensorfold-api --from-file=api-key=/dev/stdin
+kubectl -n comfyui rollout restart deploy/comfyui
+```
+
+Without it, ComfyUI starts normally and the node reports the missing secret when it runs.
 
 ## Memory
 
