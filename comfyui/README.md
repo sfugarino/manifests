@@ -64,6 +64,16 @@ see what it wrote. "a cozy cabin in the mountains" to a finished image took 32 s
 - The node is one file, `tensorfold_node.py` in `scripts-configmap.yaml`, copied into `custom_nodes/tensorfold` on
   every start. Edit the ConfigMap, apply it, and restart the pod to change it.
 
+### Example workflow
+
+**TensorFold prompt to SDXL** is in the UI under Workflows. Type a short idea in TensorFold Chat's prompt box and
+press Run: TensorFold writes the detailed prompt, a preview node shows it, and SDXL draws it. Both seeds are set
+to randomize, so each run gives a new prompt and a new image; set TensorFold Chat's seed to fixed to keep one prompt.
+
+It's `workflow-tensorfold-sdxl.json` in `scripts-configmap.yaml`, copied into ComfyUI's saved workflows only when
+that file is missing, so changes you save under the same name are kept. Delete the saved copy to get the original
+back on the next restart.
+
 It needs the engine's API key in this namespace. The key isn't in git; copy it from the engine's secret once:
 
 ```bash
