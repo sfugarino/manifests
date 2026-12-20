@@ -47,14 +47,20 @@ Benchmarked on turing-six on 2026-12-19 with TensorFold 1.4.5: default sampling,
 | Qwen3.8-27B MLX 4-bit + DFlash2 | 52 | 27 | 373 | 20.5 GiB | 88% |
 | Qwen4-35B-A3B TFQ 4.05 (previous default) | 10 | 8 | 28 | ~40 GB | not rated |
 
-All three are on the data volume, so switching is one re-run:
+All three are on the data volume. Switch with `switch-model.sh`, which changes only the model and drafter,
+restarts only the engine (about a minute), and puts the previous model back if the new one doesn't start:
 
 ```bash
-TENSORFOLD_MODEL=TensorFold/Qwen3.8-27B-MLX-4bit TENSORFOLD_DRAFTER=z-lab/Qwen3.8-27B-DFlash2 ./install.sh
-TENSORFOLD_MODEL=TensorFold/Qwen4-35B-A3B-TFQ-4.05 ./install.sh
+./switch-model.sh            # current model and the choices
+./switch-model.sh 27b        # or qwen3.6, qwen4
 ```
 
-The served model name changes with the model, so Open WebUI's per-model settings (Kubernetes tools, function calling) have to be set again for it.
+TensorFold Web's own model switcher doesn't work here: 1.4.5 refuses to switch an engine it didn't start
+("the engine is remote"), and it doesn't use the engine's `/v1/switch` API.
+Re-running `install.sh` without `TENSORFOLD_MODEL` goes back to Qwen3.6.
+
+The served model name changes with the model, so pick it again in Open WebUI. All three have Open WebUI model settings
+with the Kubernetes tools and native function calling; another model needs them set once.
 
 For a small, quick first test, use the 2B model. It's the closest checked configuration to this GPU: an sm_86 card with the same MLX 4-bit format.
 
@@ -71,6 +77,7 @@ TensorFold has only fallback code for those formats on sm_80–89, and no record
 |---|---|
 | `namespace.yaml` | `tensorfold` namespace |
 | `pvc.yaml` | `tensorfold-data` (200 Gi: binaries + model cache), `tensorfold-web-data` (5 Gi: UI venv + history), both local-path on turing-six |
+| `switch-model.sh` | Switches the served model between the benchmarked choices; see [Choosing a model](#choosing-a-model) |
 | `scripts-configmap.yaml` | Scripts: fetch + verify release, pull model, serve, install/run web UI |
 | `engine.yaml` | Engine Deployment (GPU, `runtimeClassName: nvidia`) + LoadBalancer Service on 8080 (pinned to 10.0.0.238) |
 | `web.yaml` | Web UI Deployment + LoadBalancer Service on 8090 (pinned to 10.0.0.242) |
