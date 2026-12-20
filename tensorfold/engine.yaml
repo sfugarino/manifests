@@ -78,6 +78,10 @@ spec:
         # Ignored by other model families.
         - name: TF_QWEN4_FAST_PROJ
           value: "1"
+        # Qwen4: fused argmax in the draft-verify step. Measured 2026-12-19 on the Orin with default sampling,
+        # thinking off, 256-token replies: code 9.0 -> 9.9 tok/s, prose 7.5 -> 8.0; prompt speed unchanged.
+        - name: TF_QWEN4_FUSED_ARGMAX
+          value: "1"
         # Required since 1.4: the engine won't bind 0.0.0.0 without a key. /health stays open for the probes.
         - name: TENSORFOLD_API_KEY
           valueFrom:

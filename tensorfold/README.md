@@ -90,6 +90,16 @@ Both LoadBalancer IPs are pinned with `metallb.io/loadBalancerIPs`. The router's
   The default Qwen4-35B-A3B TFQ 4.05 takes about 40 GB (19.5 GB of text weights plus the 20.5 GB FP8 PLE table, which on the Orin also lives in the shared memory), plus context and the 4 GiB prompt cache. Don't keep a large Ollama model loaded alongside it.
   The 27B needs about 15 GiB of weights plus its drafter. If you settle on one engine, stop the other's model to free the memory.
 - **The Qwen4 TFQ checkpoints have been run on CUDA on Blackwell (RTX 5090, GB10), not on Ampere.** `tensorfold info` accepts the checkpoint here, but its TFQ v6 experts are untested on sm_87.
-  It runs at about 8–9 tokens/s here, with `TF_QWEN4_FAST_PROJ=1` set in `engine.yaml` (about 5 without it; same output tokens). `TF_QWEN4_PROFILE=1` showed the time goes to the Gated DeltaNet, hyper-connection and output projections, not the TFQ experts; the release build has no faster CUDA path for those on Ampere.
+  It runs at about 8–10 tokens/s here, with `TF_QWEN4_FAST_PROJ=1` and `TF_QWEN4_FUSED_ARGMAX=1` set in `engine.yaml` (about 5 without them; same output tokens). Prompts are processed at about 28 tokens/s, so a 6,000-token prompt waits about 3.5 minutes before the first token. `TF_QWEN4_PROFILE=1` showed the time goes to the Gated DeltaNet, hyper-connection and output projections, not the TFQ experts; the release build has no faster CUDA path for those on Ampere.
   The 27B with DFlash2 is checked on this board. If a drafter won't load, set `TENSORFOLD_EXTRA_ARGS=--no-drafts` with `TENSORFOLD_DRAFTER=`.
+- **A DFlash2 drafter doesn't help Qwen4 here.** Benchmarked 2026-12-19 with `RadixArk/Qwen4-35B-A3B-Dflash2` (code / prose decode, prompt speed, in tok/s):
+
+  | Setup | Code | Prose | Prompt |
+  |---|---|---|---|
+  | MTP (built in), `FAST_PROJ` | 9.0 | 7.5 | 28 |
+  | **MTP, `FAST_PROJ` + `FUSED_ARGMAX` (current)** | **9.9** | **8.0** | **28** |
+  | DFlash2, no fast flags | 4.3 | 3.1 | 11 |
+  | DFlash2, `FAST_PROJ` + `FUSED_ARGMAX` | 10.3 | 6.1 | 28 |
+
+  All four made the same correct tool call. The drafter is still on the volume; `TENSORFOLD_DRAFTER=RadixArk/Qwen4-35B-A3B-Dflash2` turns it on.
 - **The web UI is a third-party-style frontend in TensorFold's repo** (working name, tested on Mac and DGX Spark). Here it watches the remote engine. Starting or switching engines from the UI only affects the UI pod, so change models with `TENSORFOLD_MODEL=… ./install.sh`.
