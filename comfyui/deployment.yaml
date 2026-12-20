@@ -39,7 +39,7 @@ spec:
       - name: install
         image: python:3.12-slim
         command: ["sh", "/scripts/install.sh"]
-        env: &versions
+        env:
         # ComfyUI release tag (github.com/comfyanonymous/ComfyUI/releases)
         - name: COMFYUI_VERSION
           value: "v0.49.0"
@@ -62,7 +62,18 @@ spec:
       - name: comfyui
         image: python:3.12-slim
         command: ["sh", "/scripts/run.sh"]
-        env: *versions
+        env:
+        - name: NVIDIA_DRIVER_CAPABILITIES
+          value: compute,utility
+        # For the TensorFold Chat node. The key is a copy of the engine's, made by hand (see README), never in git.
+        - name: TENSORFOLD_URL
+          value: http://tensorfold-engine.tensorfold.svc.cluster.local:8080
+        - name: TENSORFOLD_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: tensorfold-api
+              key: api-key
+              optional: true
         ports:
         - name: http
           containerPort: 8188

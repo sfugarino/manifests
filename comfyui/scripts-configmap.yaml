@@ -64,10 +64,82 @@ data:
       touch "$VENV/.ollama-nodes-$COMFYUI_OLLAMA_VERSION"
     fi
 
+    # TensorFold node (tensorfold_node.py below): copied on every start, so editing this ConfigMap updates it
+    mkdir -p "$BASE/custom_nodes/tensorfold"
+    cp /scripts/tensorfold_node.py "$BASE/custom_nodes/tensorfold/__init__.py"
+
     # The main container finds the installed version here
     ln -sfn "$APP" /data/app/current
     ln -sfn "$VENV" /data/venv-current
     "$VENV/bin/python" -c "import torch; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"
+
+  # "TensorFold Chat" node: sends a prompt to the TensorFold engine (OpenAI-compatible API) and outputs the reply as text.
+  # Wire its output into a CLIP Text Encode node's text to have the LLM write the image prompt, or into Preview Any.
+  # It asks the engine which model it serves on each run, so it follows tensorfold/switch-model.sh.
+  tensorfold_node.py: |
+    import json
+    import os
+    import urllib.error
+    import urllib.request
+
+    URL = os.environ.get("TENSORFOLD_URL", "http://tensorfold-engine.tensorfold.svc.cluster.local:8080").rstrip("/")
+    KEY = os.environ.get("TENSORFOLD_API_KEY", "")
+
+    PROMPT_WRITER = (
+        "You write prompts for an image model (Stable Diffusion XL). Turn the user's idea into one detailed prompt: "
+        "subject, setting, lighting, style, camera or medium. Reply with the prompt only, under 70 words, no quotes."
+    )
+
+
+    def _call(path, body=None, timeout=600):
+        req = urllib.request.Request(URL + path, json.dumps(body).encode() if body is not None else None,
+                                     {"Content-Type": "application/json", "Authorization": f"Bearer {KEY}"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"TensorFold {path} answered {e.code}: {e.read().decode(errors='replace')[:300]}") from None
+        except urllib.error.URLError as e:
+            raise RuntimeError(f"TensorFold at {URL} is unreachable: {e.reason}") from None
+
+
+    class TensorFoldChat:
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {
+                "required": {
+                    "prompt": ("STRING", {"multiline": True, "default": "a lighthouse in a storm"}),
+                    "system": ("STRING", {"multiline": True, "default": PROMPT_WRITER}),
+                    "max_tokens": ("INT", {"default": 300, "min": 16, "max": 8192}),
+                    "temperature": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 2.0, "step": 0.05}),
+                    "thinking": ("BOOLEAN", {"default": False}),
+                    "seed": ("INT", {"default": 0, "min": 0, "max": 2**31 - 1}),
+                }
+            }
+
+        RETURN_TYPES = ("STRING",)
+        RETURN_NAMES = ("text",)
+        FUNCTION = "chat"
+        CATEGORY = "TensorFold"
+        DESCRIPTION = "Sends the prompt to the TensorFold engine and outputs its reply. Same inputs, same cached result: change the seed to get a new one."
+
+        def chat(self, prompt, system, max_tokens, temperature, thinking, seed):
+            if not KEY:
+                raise RuntimeError("TENSORFOLD_API_KEY is not set: create the comfyui/tensorfold-api secret (see comfyui/README.md)")
+            model = _call("/v1/models", timeout=30)["data"][0]["id"]
+            messages = ([{"role": "system", "content": system}] if system.strip() else []) + [{"role": "user", "content": prompt}]
+            d = _call("/v1/chat/completions", {
+                "model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
+                "seed": seed, "chat_template_kwargs": {"enable_thinking": thinking},
+            })
+            text = (d["choices"][0]["message"].get("content") or "").strip()
+            if not text:
+                raise RuntimeError(f"{model} returned no text (finish_reason {d['choices'][0].get('finish_reason')}); raise max_tokens or turn thinking off")
+            return (text,)
+
+
+    NODE_CLASS_MAPPINGS = {"TensorFoldChat": TensorFoldChat}
+    NODE_DISPLAY_NAME_MAPPINGS = {"TensorFoldChat": "TensorFold Chat"}
 
   # Downloads the starter checkpoint once and checks it against the sha256 Hugging Face publishes for it.
   models.py: |
