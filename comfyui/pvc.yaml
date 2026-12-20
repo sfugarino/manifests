@@ -1,12 +1,14 @@
+# ComfyUI's code, Python environment, models and generated images.
+# local-path, so it lives on turing-six's NVMe: turing-six's kernel has no iSCSI, so Longhorn volumes can't attach there.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: comfyui-model-pvc
+  name: comfyui-data
   namespace: comfyui
 spec:
-  storageClassName: comfyui-nfs-client
+  storageClassName: local-path
   accessModes:
-    - ReadWriteMany
+    - ReadWriteOnce
   resources:
     requests:
-      storage: 50Gi
+      storage: 100Gi

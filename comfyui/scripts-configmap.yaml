@@ -1,0 +1,102 @@
+# Scripts run by the init containers and the main container. Versions come from the Deployment's env.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: comfyui-scripts
+  namespace: comfyui
+data:
+  # Downloads a GitHub tag's source archive and unpacks it into a directory (no git in the image).
+  fetch.py: |
+    import io, sys, tarfile, urllib.request
+    url, dest = sys.argv[1], sys.argv[2]
+    with urllib.request.urlopen(url, timeout=120) as r:
+        data = r.read()
+    with tarfile.open(fileobj=io.BytesIO(data)) as t:
+        for m in t.getmembers():
+            parts = m.name.split("/", 1)
+            if len(parts) < 2 or not parts[1]:
+                continue
+            m.name = parts[1]
+            t.extract(m, dest, filter="data")
+    print(f"unpacked {url} into {dest}")
+
+  # Installs ComfyUI, PyTorch (CUDA 13 aarch64 wheels, which bring their own CUDA libraries) and the Ollama nodes
+  # into the volume, once per version. Bumping COMFYUI_VERSION or TORCH_VERSION builds a fresh venv beside the old one.
+  install.sh: |
+    #!/bin/sh
+    set -eu
+    APP="/data/app/ComfyUI-$COMFYUI_VERSION"
+    VENV="/data/venv-$COMFYUI_VERSION-torch$TORCH_VERSION"
+    BASE=/data/base
+    mkdir -p /data/app "$BASE/models/checkpoints" "$BASE/custom_nodes" "$BASE/input" "$BASE/output" "$BASE/user"
+
+    if [ -f "$VENV/.install-complete" ] && [ -f "$APP/main.py" ]; then
+      echo "ComfyUI $COMFYUI_VERSION with torch $TORCH_VERSION already installed"
+    else
+      rm -rf "$VENV" "$APP.tmp"
+      python -m venv "$VENV"
+      "$VENV/bin/pip" install --no-cache-dir --quiet --upgrade pip
+      echo "--- torch $TORCH_VERSION (cu130)"
+      "$VENV/bin/pip" install --no-cache-dir --quiet "torch==$TORCH_VERSION" torchvision torchaudio \
+        --index-url https://download.pytorch.org/whl/cu130
+      echo "--- ComfyUI $COMFYUI_VERSION"
+      if [ ! -f "$APP/main.py" ]; then
+        mkdir -p "$APP.tmp"
+        python /scripts/fetch.py "https://github.com/comfyanonymous/ComfyUI/archive/refs/tags/$COMFYUI_VERSION.tar.gz" "$APP.tmp"
+        mv "$APP.tmp" "$APP"
+      fi
+      "$VENV/bin/pip" install --no-cache-dir --quiet -r "$APP/requirements.txt"
+      touch "$VENV/.install-complete"
+    fi
+
+    # Ollama nodes: workflows can call the Ollama server (e.g. to expand a short prompt before generating)
+    NODE="$BASE/custom_nodes/comfyui-ollama"
+    if [ -f "$VENV/.ollama-nodes-$COMFYUI_OLLAMA_VERSION" ] && [ -d "$NODE" ]; then
+      echo "comfyui-ollama $COMFYUI_OLLAMA_VERSION already installed"
+    else
+      rm -rf "$NODE" "$NODE.tmp"
+      mkdir -p "$NODE.tmp"
+      python /scripts/fetch.py "https://github.com/stavsap/comfyui-ollama/archive/$COMFYUI_OLLAMA_VERSION.tar.gz" "$NODE.tmp"
+      # Point the nodes' default server address at the cluster's Ollama instead of the pod itself
+      grep -rl "http://127.0.0.1:11434" "$NODE.tmp" --include=*.py --include=*.js | xargs -r sed -i "s#http://127.0.0.1:11434#$OLLAMA_URL#g"
+      mv "$NODE.tmp" "$NODE"
+      [ -f "$NODE/requirements.txt" ] && "$VENV/bin/pip" install --no-cache-dir --quiet -r "$NODE/requirements.txt"
+      touch "$VENV/.ollama-nodes-$COMFYUI_OLLAMA_VERSION"
+    fi
+
+    # The main container finds the installed version here
+    ln -sfn "$APP" /data/app/current
+    ln -sfn "$VENV" /data/venv-current
+    "$VENV/bin/python" -c "import torch; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"
+
+  # Downloads the starter checkpoint once and checks it against the sha256 Hugging Face publishes for it.
+  models.py: |
+    import hashlib, json, os, sys, urllib.request
+    repo, name = os.environ["SDXL_REPO"], os.environ["SDXL_FILE"]
+    dest = f"/data/base/models/checkpoints/{name}"
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if os.path.exists(dest):
+        print(f"{name} already present"); sys.exit(0)
+    tree = json.load(urllib.request.urlopen(f"https://huggingface.co/api/models/{repo}/tree/main", timeout=60))
+    want = next(f["lfs"]["oid"] for f in tree if f["path"] == name)
+    part = dest + ".part"
+    have = os.path.getsize(part) if os.path.exists(part) else 0
+    req = urllib.request.Request(f"https://huggingface.co/{repo}/resolve/main/{name}", headers={"Range": f"bytes={have}-"} if have else {})
+    with urllib.request.urlopen(req, timeout=120) as r, open(part, "ab" if have and r.status == 206 else "wb") as f:
+        while chunk := r.read(8 << 20):
+            f.write(chunk)
+    h = hashlib.sha256()
+    with open(part, "rb") as f:
+        while chunk := f.read(8 << 20):
+            h.update(chunk)
+    if h.hexdigest() != want:
+        os.remove(part); sys.exit(f"sha256 mismatch for {name}: got {h.hexdigest()}, want {want}")
+    os.rename(part, dest)
+    print(f"downloaded {name} ({os.path.getsize(dest) >> 20} MiB), sha256 ok")
+
+  run.sh: |
+    #!/bin/sh
+    set -eu
+    exec /data/venv-current/bin/python /data/app/current/main.py \
+      --listen 0.0.0.0 --port 8188 \
+      --base-directory /data/base

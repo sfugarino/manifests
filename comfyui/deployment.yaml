@@ -1,0 +1,115 @@
+# ComfyUI on turing-six, the only node with a usable GPU (Jetson AGX Orin, shared memory with TensorFold and Ollama).
+# Init containers download the SDXL checkpoint and install ComfyUI + PyTorch into the volume; both are skipped once done.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: comfyui
+  namespace: comfyui
+spec:
+  replicas: 1
+  # One GPU pod on a ReadWriteOnce volume: stop the old pod before starting the new one
+  strategy:
+    type: Recreate
+  # The first start downloads PyTorch (~3 GB) and SDXL (~7 GB)
+  progressDeadlineSeconds: 3600
+  selector:
+    matchLabels:
+      app: comfyui
+  template:
+    metadata:
+      labels:
+        app: comfyui
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: turing-six
+      runtimeClassName: nvidia
+      initContainers:
+      - name: models
+        image: python:3.12-slim
+        command: ["python", "/scripts/models.py"]
+        env:
+        # Starter checkpoint: SDXL base 1.0 (CreativeML Open RAIL++-M license)
+        - name: SDXL_REPO
+          value: stabilityai/stable-diffusion-xl-base-1.0
+        - name: SDXL_FILE
+          value: sd_xl_base_1.0.safetensors
+        volumeMounts:
+        - {name: data, mountPath: /data}
+        - {name: scripts, mountPath: /scripts}
+      - name: install
+        image: python:3.12-slim
+        command: ["sh", "/scripts/install.sh"]
+        env: &versions
+        # ComfyUI release tag (github.com/comfyanonymous/ComfyUI/releases)
+        - name: COMFYUI_VERSION
+          value: "v0.49.0"
+        # PyTorch from the cu130 index. On the Orin (compute capability 8.7) it warns that the GPU isn't in its
+        # published list, but runs the sm_80 kernels: tested at 12 FP16 TFLOPS on 2026-12-19.
+        - name: TORCH_VERSION
+          value: "2.14.1"
+        # Commit of github.com/stavsap/comfyui-ollama (Ollama nodes for workflows; the project has no releases)
+        - name: COMFYUI_OLLAMA_VERSION
+          value: "6db7560576e5a59488708e6be13e07b5aba2432a"
+        # Default server address in the Ollama nodes (upstream's is 127.0.0.1, which is the pod itself)
+        - name: OLLAMA_URL
+          value: http://ollama.ollama.svc.cluster.local:11434
+        - name: NVIDIA_DRIVER_CAPABILITIES
+          value: compute,utility
+        volumeMounts:
+        - {name: data, mountPath: /data}
+        - {name: scripts, mountPath: /scripts}
+      containers:
+      - name: comfyui
+        image: python:3.12-slim
+        command: ["sh", "/scripts/run.sh"]
+        env: *versions
+        ports:
+        - name: http
+          containerPort: 8188
+        resources:
+          # Time-sliced share of the Orin's GPU, like Ollama and TensorFold
+          limits:
+            nvidia.com/gpu: "1"
+          requests:
+            cpu: "1"
+            memory: 4Gi
+        startupProbe:
+          httpGet: {path: /system_stats, port: http}
+          periodSeconds: 10
+          failureThreshold: 60
+        readinessProbe:
+          httpGet: {path: /system_stats, port: http}
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: {path: /system_stats, port: http}
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 5
+        volumeMounts:
+        - {name: data, mountPath: /data}
+        - {name: scripts, mountPath: /scripts}
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: comfyui-data
+      - name: scripts
+        configMap:
+          name: comfyui-scripts
+---
+# ComfyUI's web UI and API on the LAN. ComfyUI has no login: anyone on the LAN can queue jobs.
+# Open WebUI reaches it in-cluster at http://comfyui.comfyui.svc.cluster.local:8188.
+apiVersion: v1
+kind: Service
+metadata:
+  name: comfyui
+  namespace: comfyui
+  annotations:
+    metallb.io/loadBalancerIPs: 10.0.0.252
+spec:
+  type: LoadBalancer
+  selector:
+    app: comfyui
+  ports:
+  - name: http
+    port: 8188
+    targetPort: http

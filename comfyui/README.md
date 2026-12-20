@@ -1,0 +1,64 @@
+# ComfyUI on k3s (turing-six)
+
+[ComfyUI](https://github.com/comfyanonymous/ComfyUI) generates images on turing-six's GPU (the Jetson AGX Orin),
+next to TensorFold and Ollama. Open WebUI uses it as its image engine, and its workflows can call Ollama.
+
+## Install
+
+```bash
+kubectl apply -f namespace.yaml -f pvc.yaml -f scripts-configmap.yaml -f deployment.yaml
+```
+
+The first start downloads SDXL (6.6 GiB, checked against Hugging Face's sha256), PyTorch and ComfyUI into the
+volume: a few minutes. Later starts skip both and take about 20 seconds.
+
+There's no container image to build: the pod runs `python:3.12-slim`, and its init containers install a pinned
+ComfyUI and PyTorch into the volume, as the TensorFold setup does.
+
+| Init container | What it does |
+|---|---|
+| `models` | Downloads the SDXL base 1.0 checkpoint once and verifies its sha256 |
+| `install` | Builds a venv with PyTorch (cu130 wheels), ComfyUI and the Ollama nodes, once per version |
+
+## Access
+
+- **Web UI and API on the LAN:** `http://10.0.0.252:8188` (pinned with `metallb.io/loadBalancerIPs`).
+  ComfyUI has no login: anyone on the LAN can use it.
+- **In cluster:** `http://comfyui.comfyui.svc.cluster.local:8188`
+
+## Versions
+
+Set in `deployment.yaml`. Changing one and re-applying builds a new venv beside the old one.
+
+| Setting | Value | Notes |
+|---|---|---|
+| `COMFYUI_VERSION` | `v0.49.0` | Release tag |
+| `TORCH_VERSION` | `2.14.1` | From the cu130 index |
+| `COMFYUI_OLLAMA_VERSION` | `6db7560…` | Commit of [stavsap/comfyui-ollama](https://github.com/stavsap/comfyui-ollama), which has no releases |
+
+PyTorch warns that the Orin (compute capability 8.7) isn't in its published GPU list. It runs the sm_80 kernels
+anyway: 12 FP16 TFLOPS in a test, and SDXL images come out correct.
+
+## Open WebUI
+
+Open WebUI's image engine is set to this ComfyUI (Admin > Settings > Images), with an SDXL workflow: 1024x1024,
+25 steps, dpmpp_2m / karras, CFG 7. The prompt, negative prompt, size, steps and seed map onto the workflow's nodes.
+A 1024x1024 image takes about 23 seconds. That setting lives in Open WebUI's database, not in this folder.
+
+## Ollama nodes
+
+The `comfyui-ollama` nodes let a workflow call an Ollama model, for example to expand a short prompt into a detailed
+one before it goes to the sampler. The install step changes the nodes' default server from `http://127.0.0.1:11434`
+(the pod itself) to `http://ollama.ollama.svc.cluster.local:11434`.
+
+## Memory
+
+turing-six's GPU shares its 61 GiB with everything else. SDXL takes about 7 GiB while loaded; with Qwen3.6 in
+TensorFold that left 23 GiB free. Ollama's `qwen3.8` (about 17 GiB) still fits, with little to spare. ComfyUI
+offloads models when memory runs short (its "DynamicVRAM" mode), but a larger image model such as Flux would need
+TensorFold or Ollama to free memory first.
+
+## Adding models
+
+Put checkpoints in `/data/base/models/checkpoints` on the volume (or download them through ComfyUI). To offer
+one in Open WebUI, add its file name to the ComfyUI connection's model IDs there.
