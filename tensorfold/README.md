@@ -26,8 +26,8 @@ Set as environment variables when running `install.sh`. Re-running it applies th
 | Variable | Default | Notes |
 |---|---|---|
 | `TENSORFOLD_VERSION` | `1.4.5` | Release tag (without the `v`). Use 1.4.0 or later: 1.3.x `pull` hangs on Hugging Face's CDN ([#6716](https://github.com/ashhart/TensorFold/issues/6716)). |
-| `TENSORFOLD_MODEL` | `TensorFold/Qwen4-35B-A3B-TFQ-4.05` | Repo id, optionally `@revision`. The default is Qwen4-35B-A3B (MoE, 3B active) in TensorFold's TFQ 4.05 bpw format, with a built-in MTP drafter. |
-| `TENSORFOLD_DRAFTER` | *(empty)* | Separate drafter for speculative decoding, pulled alongside the model and passed as `--drafter`. Only for models that need one, e.g. `z-lab/Qwen3.8-27B-DFlash2` with `TensorFold/Qwen3.8-27B-MLX-4bit`. |
+| `TENSORFOLD_MODEL` | `TensorFold/Qwen3.6-35B-A3B-MLX-4bit-MTP@81169a9…` | Repo id, optionally `@revision`. The default is Qwen3.6-35B-A3B (MoE, 3B active) in MLX 4-bit with its MTP layer, pinned to the revision TensorFold tested. See [Choosing a model](#choosing-a-model). |
+| `TENSORFOLD_DRAFTER` | the default model itself | Drafter for speculative decoding, pulled alongside the model and passed as `--drafter`. Qwen3.6 names itself to turn on its MTP layer. Setting only `TENSORFOLD_MODEL` clears it; set it for models that need a separate one, e.g. `z-lab/Qwen3.8-27B-DFlash2`. |
 | `TENSORFOLD_CONTEXT` | `32768` | Prompt + reply tokens |
 | `TENSORFOLD_PARALLEL` | `2` | Concurrent requests |
 | `TENSORFOLD_PROMPT_CACHE_GIB` | `8` | In-memory prompt cache. TensorFold's default takes half the free unified memory, which would crowd out Ollama. 4 filled up and evicted long prompts (a Qwen4 prompt state is ~200 MB) |
@@ -35,11 +35,26 @@ Set as environment variables when running `install.sh`. Re-running it applies th
 | `TENSORFOLD_EXTRA_ARGS` | *(empty)* | Extra `serve` flags |
 | `HF_TOKEN` | *(unset)* | Only for gated Hugging Face models |
 
-The previous default, Qwen3.8-27B in MLX 4-bit with its DFlash2 drafter, is checked on this board (about 33 tokens/s):
+## Choosing a model
+
+Benchmarked on turing-six on 2026-12-19 with TensorFold 1.4.5: default sampling, thinking off, 256-token replies, a cold
+~3,100-token prompt, and one tool call (all correct). Decode in tokens/s; quality is TensorFold's 228-item suite.
+
+| Model | Code | Prose | Prompt | Memory | Quality |
+|---|---|---|---|---|---|
+| **Qwen3.6-35B-A3B MLX 4-bit, MTP (default)** | **92** | **74** | **1,909** | 21.4 GiB | 89% |
+| Qwen3.6-35B-A3B, without its drafter | 49 | 51 | 1,948 | 21.4 GiB | 89% |
+| Qwen3.8-27B MLX 4-bit + DFlash2 | 52 | 27 | 373 | 20.5 GiB | 88% |
+| Qwen4-35B-A3B TFQ 4.05 (previous default) | 10 | 8 | 28 | ~40 GB | not rated |
+
+All three are on the data volume, so switching is one re-run:
 
 ```bash
 TENSORFOLD_MODEL=TensorFold/Qwen3.8-27B-MLX-4bit TENSORFOLD_DRAFTER=z-lab/Qwen3.8-27B-DFlash2 ./install.sh
+TENSORFOLD_MODEL=TensorFold/Qwen4-35B-A3B-TFQ-4.05 ./install.sh
 ```
+
+The served model name changes with the model, so Open WebUI's per-model settings (Kubernetes tools, function calling) have to be set again for it.
 
 For a small, quick first test, use the 2B model. It's the closest checked configuration to this GPU: an sm_86 card with the same MLX 4-bit format.
 
@@ -86,8 +101,8 @@ Both LoadBalancer IPs are pinned with `metallb.io/loadBalancerIPs`. The router's
 
 - **Jetson/Orin is not an officially supported target.** Release binaries contain sm_80/86/120/121 GPU code. The Orin is sm_87, and CUDA's binary compatibility should run sm_86 code on it, but TensorFold hasn't tested it.
   If the engine fails to start, check `kubectl -n tensorfold logs deploy/tensorfold-engine -c pull-model` (the `tensorfold device` output) and `-c engine`.
-- **Memory is shared with Ollama.** turing-six's GPU uses the same 64 GB as everything else. Ollama keeps its own copy of `qwen3.8` (~17 GB) loaded for 24 h.
-  The default Qwen4-35B-A3B TFQ 4.05 takes about 40 GB (19.5 GB of text weights plus the 20.5 GB FP8 PLE table, which on the Orin also lives in the shared memory), plus context and the 4 GiB prompt cache. Don't keep a large Ollama model loaded alongside it.
+- **Memory is shared with Ollama.** turing-six's GPU uses the same 64 GB as everything else. Ollama keeps its own copy of `qwen3.8` (~17 GB) loaded for 10 minutes after its last use (`OLLAMA_KEEP_ALIVE=10m`).
+  The default Qwen3.6 takes about 21 GiB plus context and the 8 GiB prompt cache. Qwen4-35B-A3B TFQ 4.05 takes about 40 GB (19.5 GB of text weights plus the 20.5 GB FP8 PLE table, which on the Orin also lives in the shared memory), plus context and the 4 GiB prompt cache. Don't keep a large Ollama model loaded alongside it.
   The 27B needs about 15 GiB of weights plus its drafter. If you settle on one engine, stop the other's model to free the memory.
 - **The Qwen4 TFQ checkpoints have been run on CUDA on Blackwell (RTX 5090, GB10), not on Ampere.** `tensorfold info` accepts the checkpoint here, but its TFQ v6 experts are untested on sm_87.
   It runs at about 8–10 tokens/s here, with `TF_QWEN4_FAST_PROJ=1` and `TF_QWEN4_FUSED_ARGMAX=1` set in `engine.yaml` (about 5 without them; same output tokens). Prompts are processed at about 28 tokens/s, so a 6,000-token prompt waits about 3.5 minutes before the first token. `TF_QWEN4_PROFILE=1` showed the time goes to the Gated DeltaNet, hyper-connection and output projections, not the TFQ experts; the release build has no faster CUDA path for those on Ampere.
