@@ -46,4 +46,3 @@ Things to know:
 - Proxy counters and averages reset when a proxy pod restarts.
 - A request is recorded only when it finishes, so a long generation shows up after it completes.
 - The Tensorfold web UI polls the engine every few seconds (`/v1/load`, `/v1/models/<model>`). Those polls count as requests and keep the "Last request" panels near zero.
-- The Jetson's GPU memory is shared. Big Ollama models can leave too little for the Tensorfold engine to start, which shows up as engine restarts.
