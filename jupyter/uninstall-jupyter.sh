@@ -1,3 +1,5 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
-helm delete jupyterhub  --namespace jupyter 
+# Note: the namespace and user PVCs are kept so notebook data survives.
+helm delete jupyterhub --namespace jupyter
