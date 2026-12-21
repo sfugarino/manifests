@@ -5,7 +5,7 @@ nfs:
 
 storageClass:
   name: jubhub-nfs-client
-  provisionerName: k8s-sigs.io/juphub-nfs-subdir-external-provisioner 
+  provisionerName: k8s-sigs.io/juphub-nfs-subdir-external-provisioner
 
 nodeSelector:
   nfs-provisioner: "true"
