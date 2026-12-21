@@ -2,7 +2,7 @@ apiVersion: rabbitmq.com/v1beta1
 kind: RabbitmqCluster
 metadata:
   name: rabbitmqcluster
-  namespace: rabbitmq
+  namespace: rabbitmq-system
 spec:
   replicas: 1
   persistence:
@@ -62,6 +62,6 @@ spec:
         # default:  5
         management.sample_retention_policies.detailed.10 = 60
   service:
-    type: LoadBalancer
+    type: ClusterIP
 
 
