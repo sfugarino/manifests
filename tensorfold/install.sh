@@ -81,6 +81,11 @@ if ! kubectl -n "$NS" get secret tensorfold-engine >/dev/null 2>&1; then
   echo "generated engine API key"
 fi
 
+# Model switcher page token: generated once, then kept across re-installs
+if ! kubectl -n "$NS" get secret tensorfold-switcher >/dev/null 2>&1; then
+  kubectl -n "$NS" create secret generic tensorfold-switcher --from-literal=token="$(openssl rand -hex 24)"
+  echo "generated model switcher token"
+fi
 # Optional Hugging Face token for gated models
 if [[ -n "${HF_TOKEN:-}" ]]; then
   kubectl -n "$NS" create secret generic tensorfold-hf --from-literal=token="$HF_TOKEN" \
@@ -97,6 +102,7 @@ kubectl apply -f "$DIR/pvc.yaml"
 kubectl apply -f "$DIR/scripts-configmap.yaml"
 kubectl apply -f "$DIR/engine.yaml"
 kubectl apply -f "$DIR/web.yaml"
+kubectl apply -f "$DIR/switcher.yaml"
 
 # ConfigMap changes don't roll pods by themselves
 if [[ "$EXISTED" == 1 ]]; then
@@ -127,6 +133,7 @@ for _ in $(seq 30); do
   [[ -n "$IP" ]] && break
   sleep 2
 done
+SW_IP="$(kubectl -n "$NS" get svc tensorfold-switcher -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
 ENGINE_IP="$(kubectl -n "$NS" get svc tensorfold-engine -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
 TOKEN="$(kubectl -n "$NS" get secret tensorfold-web -o jsonpath='{.data.token}' | base64 -d)"
 API_KEY="$(kubectl -n "$NS" get secret tensorfold-engine -o jsonpath='{.data.api-key}' | base64 -d)"
@@ -136,6 +143,7 @@ kubectl -n "$NS" get pods -o wide
 cat <<EOF
 
   Web UI:      http://${IP:-<pending LoadBalancer IP>}:8090
+  Model switcher: http://${SW_IP:-<pending LoadBalancer IP>}:8091   (token: kubectl -n $NS get secret tensorfold-switcher -o jsonpath='{.data.token}' | base64 -d)
   UI token:    $TOKEN
   Engine API:  http://${ENGINE_IP:-<pending LoadBalancer IP>}:8080/v1   (LAN)
                http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1   (in cluster)

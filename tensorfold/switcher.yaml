@@ -1,0 +1,382 @@
+# TensorFold model switcher: a small web page to load and change the model the engine serves.
+#
+# TensorFold Web's own switcher can't do this here (1.4.5 won't control an engine it didn't start), so this does
+# what switch-model.sh does: it changes TENSORFOLD_MODEL / TENSORFOLD_DRAFTER in the tensorfold-config ConfigMap,
+# restarts only the engine, waits for it, and puts the previous model back if the new one doesn't come up.
+# Unlike the Web catalog it accepts any Hugging Face repo id.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tensorfold-switcher
+  namespace: tensorfold
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tensorfold-switcher
+  namespace: tensorfold
+rules:
+- apiGroups: [""]
+  resources: ["configmaps"]
+  resourceNames: ["tensorfold-config"]
+  verbs: ["get", "patch"]
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  resourceNames: ["tensorfold-engine"]
+  verbs: ["get", "patch"]
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["pods/log"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tensorfold-switcher
+  namespace: tensorfold
+subjects:
+- kind: ServiceAccount
+  name: tensorfold-switcher
+  namespace: tensorfold
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tensorfold-switcher
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tensorfold-switcher-code
+  namespace: tensorfold
+data:
+  switcher.py: |
+    import json, os, re, ssl, threading, time, hmac, urllib.request, urllib.error
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from http.cookies import SimpleCookie
+
+    NS = os.environ.get("NAMESPACE", "tensorfold")
+    TOKEN = os.environ["SWITCHER_TOKEN"]
+    API_KEY = os.environ.get("ENGINE_API_KEY", "")
+    METRICS_URL = os.environ.get("METRICS_URL", "http://tensorfold-engine-backend.tensorfold.svc:8080/metrics")
+    WAIT = int(os.environ.get("WAIT_SECONDS", "1800"))
+    PRESETS = json.loads(os.environ.get("PRESETS", "[]"))
+    SA = "/var/run/secrets/kubernetes.io/serviceaccount"
+    API = "https://kubernetes.default.svc"
+    CTX = ssl.create_default_context(cafile=SA + "/ca.crt")
+    REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*(@[0-9a-f]{7,40})?$")
+
+    lock = threading.Lock()
+    state = {"busy": False, "log": [], "result": ""}
+
+
+    def log(msg):
+        line = time.strftime("%H:%M:%S ") + msg
+        print(line, flush=True)
+        state["log"] = (state["log"] + [line])[-60:]
+
+
+    def kube(method, path, body=None, ctype="application/json", raw=False):
+        req = urllib.request.Request(API + path, method=method)
+        req.add_header("Authorization", "Bearer " + open(SA + "/token").read().strip())
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            req.add_header("Content-Type", ctype)
+        with urllib.request.urlopen(req, data, timeout=20, context=CTX) as r:
+            out = r.read()
+        return out.decode() if raw else json.loads(out)
+
+
+    def config():
+        return kube("GET", f"/api/v1/namespaces/{NS}/configmaps/tensorfold-config")["data"]
+
+
+    def engine_pods():
+        items = kube("GET", f"/api/v1/namespaces/{NS}/pods?labelSelector=app%3Dtensorfold-engine")["items"]
+        return sorted(items, key=lambda p: p["metadata"]["creationTimestamp"])
+
+
+    def cstat(pod, name, init=False):
+        key = "initContainerStatuses" if init else "containerStatuses"
+        for c in pod.get("status", {}).get(key, []):
+            if c["name"] == name:
+                return c
+        return {}
+
+
+    def served(pod):
+        try:  # the engine knows what it serves; the start of its log may have been rotated away
+            req = urllib.request.Request(METRICS_URL.replace("/metrics", "/v1/models"),
+                                         headers={"Authorization": "Bearer " + API_KEY})
+            ids = [m["id"] for m in json.load(urllib.request.urlopen(req, timeout=5)).get("data", [])]
+            if ids:
+                return ", ".join(ids)
+        except Exception:
+            pass
+        try:
+            txt = kube("GET", f"/api/v1/namespaces/{NS}/pods/{pod['metadata']['name']}/log?container=engine&limitBytes=200000", raw=True)
+        except Exception:
+            return ""
+        m = re.search(r"serving (\S+)", txt)
+        return m.group(1) if m else ""
+
+
+    def running_requests():
+        try:
+            req = urllib.request.Request(METRICS_URL, headers={"Authorization": "Bearer " + API_KEY})
+            for line in urllib.request.urlopen(req, timeout=5).read().decode().splitlines():
+                if line.startswith("tensorfold:requests_running"):
+                    return int(float(line.split()[-1]))
+        except Exception:
+            pass
+        return 0
+
+
+    def apply(model, drafter):
+        """Set the model, restart the engine, wait. True when it is ready."""
+        before = {p["metadata"]["name"] for p in engine_pods()}
+        kube("PATCH", f"/api/v1/namespaces/{NS}/configmaps/tensorfold-config",
+             {"data": {"TENSORFOLD_MODEL": model, "TENSORFOLD_DRAFTER": drafter}},
+             "application/merge-patch+json")
+        kube("PATCH", f"/apis/apps/v1/namespaces/{NS}/deployments/tensorfold-engine",
+             {"spec": {"template": {"metadata": {"annotations": {
+                 "kubectl.kubernetes.io/restartedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z")}}}}},
+             "application/merge-patch+json")
+        log(f"restarting the engine with {model}" + (f" + drafter {drafter}" if drafter else ""))
+        deadline = time.time() + WAIT
+        last = ""
+        while time.time() < deadline:
+            time.sleep(10)
+            new = [p for p in engine_pods() if p["metadata"]["name"] not in before]
+            if not new:
+                continue
+            pod = new[-1]
+            pull = cstat(pod, "pull-model", init=True)
+            eng = cstat(pod, "engine")
+            term = pull.get("state", {}).get("terminated")
+            if term and term.get("exitCode", 0) != 0:
+                log("the model download failed (check the repo id, or HF_TOKEN for gated models)")
+                return False
+            if eng.get("restartCount", 0) > 0:
+                log("the engine exited on startup")
+                return False
+            if eng.get("ready"):
+                log("engine ready, serving " + (served(pod) or "?"))
+                return True
+            now = "downloading the model" if pull.get("state", {}).get("running") else "starting the engine"
+            if now != last:
+                log(now)
+                last = now
+        log(f"the engine wasn't ready within {WAIT}s")
+        return False
+
+
+    def do_switch(model, drafter):
+        try:
+            cfg = config()
+            old_m, old_d = cfg.get("TENSORFOLD_MODEL", ""), cfg.get("TENSORFOLD_DRAFTER", "")
+            if apply(model, drafter):
+                state["result"] = "ok"
+            else:
+                log(f"going back to {old_m}")
+                ok = apply(old_m, old_d)
+                state["result"] = "failed, previous model restored" if ok else "failed, and the previous model didn't come back"
+        except Exception as e:  # noqa
+            log(f"error: {e}")
+            state["result"] = "error: %s" % e
+        finally:
+            state["busy"] = False
+
+
+    def status():
+        cfg = config()
+        pods = engine_pods()
+        pod = pods[-1] if pods else None
+        ready = bool(pod and cstat(pod, "engine").get("ready"))
+        phase = "no engine pod"
+        if pod:
+            pull = cstat(pod, "pull-model", init=True)
+            phase = "ready" if ready else ("downloading the model" if pull.get("state", {}).get("running") else "starting")
+        return {"model": cfg.get("TENSORFOLD_MODEL", ""), "drafter": cfg.get("TENSORFOLD_DRAFTER", ""),
+                "served": served(pod) if ready else "", "phase": phase, "ready": ready,
+                "busy": state["busy"], "log": state["log"], "result": state["result"],
+                "requests": running_requests() if ready else 0, "presets": PRESETS}
+
+
+    PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+    <title>TensorFold models</title>
+    <style>body{font:15px system-ui;margin:2rem auto;max-width:46rem;padding:0 1rem;color:#222}
+    h1{font-size:1.3rem}code{background:#eee;padding:1px 4px;border-radius:3px;word-break:break-all}
+    .card{border:1px solid #ddd;border-radius:8px;padding:1rem;margin:1rem 0}
+    button{padding:.45rem .9rem;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer}
+    button:disabled{background:#999;cursor:default}.row{display:flex;gap:.5rem;align-items:center;margin:.4rem 0;flex-wrap:wrap}
+    .row span{flex:1;min-width:14rem}input[type=text]{width:100%;padding:.4rem;box-sizing:border-box}
+    pre{background:#111;color:#ddd;padding:.7rem;border-radius:6px;max-height:14rem;overflow:auto;font-size:12px}
+    .ok{color:#15803d}.bad{color:#b91c1c}.mut{color:#666;font-size:13px}</style>
+    <h1>TensorFold models</h1>
+    <div class=card id=cur>loading...</div>
+    <div class=card><b>Presets</b><div id=presets></div></div>
+    <div class=card><b>Any Hugging Face model</b>
+    <p class=mut>Repo id, optionally <code>@revision</code>. The drafter is optional (e.g. a DFlash drafter, or the model itself for MTP models).</p>
+    <p><input type=text id=m placeholder="org/model[@revision]"></p>
+    <p><input type=text id=d placeholder="drafter org/model[@revision] (optional)"></p>
+    <label><input type=checkbox id=force> switch even if requests are running</label>
+    <p><button onclick="go(document.getElementById('m').value,document.getElementById('d').value)">Switch</button></p></div>
+    <div class=card><b>Progress</b><pre id=log></pre></div>
+    <script>
+    const $=id=>document.getElementById(id);let busy=false;
+    async function go(m,d){if(!m)return;if(!confirm('Switch to '+m+'? Replies in progress are cut off and the engine restarts.'))return;
+     const r=await fetch('switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:m,drafter:d,force:$('force').checked})});
+     const j=await r.json();if(!r.ok)alert(j.error);poll()}
+    function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+    async function poll(){try{const r=await fetch('status');if(r.status==401){location='login';return}const s=await r.json();busy=s.busy;
+     $('cur').innerHTML='<b>Serving:</b> <code>'+esc(s.served||'(nothing yet)')+'</code> <span class="'+(s.ready?'ok':'bad')+'">'+esc(s.phase)+'</span><br>'
+      +'<span class=mut>configured model <code>'+esc(s.model)+'</code>'+(s.drafter?' drafter <code>'+esc(s.drafter)+'</code>':'')+' &middot; '+s.requests+' request(s) running</span>'
+      +(s.result?'<br><b>Last switch:</b> '+esc(s.result):'');
+     $('presets').innerHTML=s.presets.map(p=>'<div class=row><span><b>'+esc(p.name)+'</b> <span class=mut>'+esc(p.note||'')+'</span><br><code>'+esc(p.model)+'</code>'+(p.drafter?' + <code>'+esc(p.drafter)+'</code>':'')+'</span><button '+(s.busy||(p.model==s.model&&p.drafter==s.drafter)?'disabled':'')+' onclick="go(\\''+p.model+'\\',\\''+p.drafter+'\\')">'+(p.model==s.model&&p.drafter==s.drafter?'Active':'Switch')+'</button></div>').join('');
+     $('log').textContent=s.log.join('\\n')||'(no switch yet)'}catch(e){}setTimeout(poll,busy?3000:6000)}
+    poll()</script>"""
+
+    LOGIN = """<!doctype html><meta charset=utf-8><title>TensorFold models</title>
+    <body style="font:15px system-ui;margin:3rem auto;max-width:22rem"><h1 style="font-size:1.2rem">TensorFold models</h1>
+    <form method=post action=login><p><input type=password name=token placeholder=token autofocus style="width:100%;padding:.5rem;box-sizing:border-box"></p>
+    <button style="padding:.5rem 1rem">Log in</button></form>%s"""
+
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def send(self, code, body, ctype="text/html; charset=utf-8", extra=None):
+            b = body.encode() if isinstance(body, str) else body
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(b)))
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(b)
+
+        def authed(self):
+            c = SimpleCookie(self.headers.get("Cookie", ""))
+            t = c["tf_switch"].value if "tf_switch" in c else ""
+            a = self.headers.get("Authorization", "")
+            t = t or (a[7:] if a.startswith("Bearer ") else "")
+            return hmac.compare_digest(t.encode(), TOKEN.encode())
+
+        def do_GET(self):
+            p = self.path.split("?")[0]
+            if p == "/healthz":
+                return self.send(200, "ok", "text/plain")
+            if p == "/login":
+                return self.send(200, LOGIN.replace("%s", ""))
+            if not self.authed():
+                if p == "/status":
+                    return self.send(401, "{}", "application/json")
+                return self.send(302, "", extra={"Location": "login"})
+            if p == "/status":
+                try:
+                    return self.send(200, json.dumps(status()), "application/json")
+                except Exception as e:  # noqa
+                    return self.send(500, json.dumps({"error": str(e)}), "application/json")
+            return self.send(200, PAGE)
+
+        def do_POST(self):
+            p = self.path.split("?")[0]
+            n = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(n).decode() if n else ""
+            if p == "/login":
+                tok = dict(x.split("=", 1) for x in raw.split("&") if "=" in x).get("token", "")
+                tok = urllib.request.unquote(tok)
+                if hmac.compare_digest(tok.encode(), TOKEN.encode()):
+                    return self.send(302, "", extra={"Location": "./", "Set-Cookie": "tf_switch=%s; Path=/; HttpOnly; SameSite=Strict" % tok})
+                return self.send(403, LOGIN.replace("%s", "<p style=color:#b91c1c>wrong token</p>"))
+            if not self.authed():
+                return self.send(401, json.dumps({"error": "login required"}), "application/json")
+            if p != "/switch":
+                return self.send(404, "{}", "application/json")
+            try:
+                j = json.loads(raw)
+                model, drafter = j.get("model", "").strip(), j.get("drafter", "").strip()
+                if not REPO.match(model) or (drafter and not REPO.match(drafter)):
+                    return self.send(400, json.dumps({"error": "not a Hugging Face repo id (org/name[@revision])"}), "application/json")
+                with lock:
+                    if state["busy"]:
+                        return self.send(409, json.dumps({"error": "a switch is already running"}), "application/json")
+                    r = running_requests()
+                    if r and not j.get("force"):
+                        return self.send(409, json.dumps({"error": f"the engine is answering {r} request(s); tick the box to switch anyway"}), "application/json")
+                    state["busy"], state["result"] = True, ""
+                threading.Thread(target=do_switch, args=(model, drafter), daemon=True).start()
+                return self.send(202, json.dumps({"started": True}), "application/json")
+            except Exception as e:  # noqa
+                return self.send(500, json.dumps({"error": str(e)}), "application/json")
+
+
+    ThreadingHTTPServer(("0.0.0.0", 8091), H).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tensorfold-switcher
+  namespace: tensorfold
+  labels:
+    app: tensorfold-switcher
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tensorfold-switcher
+  template:
+    metadata:
+      labels:
+        app: tensorfold-switcher
+    spec:
+      serviceAccountName: tensorfold-switcher
+      containers:
+      - name: switcher
+        image: python:3.12-alpine
+        command: ["python", "-u", "/app/switcher.py"]
+        env:
+        - name: SWITCHER_TOKEN
+          valueFrom:
+            secretKeyRef: { name: tensorfold-switcher, key: token }
+        - name: ENGINE_API_KEY
+          valueFrom:
+            secretKeyRef: { name: tensorfold-engine, key: api-key }
+        - name: PRESETS            # same choices as switch-model.sh
+          value: >-
+            [{"name":"Qwen3.6-35B-A3B (MTP)","note":"fastest here, install.sh default","model":"TensorFold/Qwen3.6-35B-A3B-MLX-4bit-MTP@81169a9bc511a27c1b4eedb77a2cd98ced431847","drafter":"TensorFold/Qwen3.6-35B-A3B-MLX-4bit-MTP@81169a9bc511a27c1b4eedb77a2cd98ced431847"},
+            {"name":"Qwen3.8-27B + DFlash2","note":"","model":"TensorFold/Qwen3.8-27B-MLX-4bit","drafter":"z-lab/Qwen3.8-27B-DFlash2"},
+            {"name":"Qwen4-35B-A3B TFQ 4.05","note":"slow on the Orin","model":"TensorFold/Qwen4-35B-A3B-TFQ-4.05","drafter":""}]
+        ports:
+        - { name: http, containerPort: 8091 }
+        readinessProbe:
+          httpGet: { path: /healthz, port: http }
+        resources:
+          requests: { cpu: 20m, memory: 48Mi }
+          limits: { memory: 128Mi }
+        volumeMounts:
+        - { name: code, mountPath: /app }
+      volumes:
+      - name: code
+        configMap:
+          name: tensorfold-switcher-code
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tensorfold-switcher
+  namespace: tensorfold
+  annotations:
+    metallb.io/loadBalancerIPs: 10.0.0.253
+spec:
+  type: LoadBalancer
+  selector:
+    app: tensorfold-switcher
+  ports:
+  - name: http
+    port: 8091
+    targetPort: http

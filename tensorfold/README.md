@@ -55,6 +55,13 @@ restarts only the engine (about a minute), and puts the previous model back if t
 ./switch-model.sh 27b        # or qwen3.6, qwen4
 ```
 
+**Model switcher page.** `switcher.yaml` adds a small web page (`http://10.0.0.253:8091`) to load and change models from a
+browser: preset buttons, or any Hugging Face repo id with an optional drafter. It does what `switch-model.sh` does (edits
+`tensorfold-config`, restarts only the engine, puts the previous model back if the new one doesn't start) and shows progress.
+It is behind a token: `kubectl -n tensorfold get secret tensorfold-switcher -o jsonpath='{.data.token}' | base64 -d`.
+Unlike TensorFold Web's catalog it accepts models outside the catalog. A switch cuts off replies in progress, so it
+refuses while requests are running unless you tick the box. `install.sh` installs it.
+
 TensorFold Web's own model switcher doesn't work here: 1.4.5 refuses to switch an engine it didn't start
 ("the engine is remote"), and it doesn't use the engine's `/v1/switch` API.
 Re-running `install.sh` without `TENSORFOLD_MODEL` goes back to Qwen3.6.
@@ -77,6 +84,7 @@ TensorFold has only fallback code for those formats on sm_80–89, and no record
 |---|---|
 | `namespace.yaml` | `tensorfold` namespace |
 | `pvc.yaml` | `tensorfold-data` (200 Gi: binaries + model cache), `tensorfold-web-data` (5 Gi: UI venv + history), both local-path on turing-six |
+| `switcher.yaml` | Model switcher page (RBAC, code, Deployment, LoadBalancer 10.0.0.253:8091) |
 | `switch-model.sh` | Switches the served model between the benchmarked choices; see [Choosing a model](#choosing-a-model) |
 | `scripts-configmap.yaml` | Scripts: fetch + verify release, pull model, serve, install/run web UI |
 | `engine.yaml` | Engine Deployment (GPU, `runtimeClassName: nvidia`) + LoadBalancer Service on 8080 (pinned to 10.0.0.238) |
