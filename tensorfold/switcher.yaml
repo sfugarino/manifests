@@ -52,7 +52,7 @@ metadata:
   namespace: tensorfold
 data:
   switcher.py: |
-    import json, os, re, ssl, threading, time, hmac, urllib.request, urllib.error
+    import json, os, re, shutil, ssl, threading, time, hmac, urllib.request, urllib.error
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from http.cookies import SimpleCookie
 
@@ -66,6 +66,9 @@ data:
     API = "https://kubernetes.default.svc"
     CTX = ssl.create_default_context(cafile=SA + "/ca.crt")
     REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*(@[0-9a-f]{7,40})?$")
+
+    HUB = os.environ.get("HF_HUB", "/data/huggingface/hub")
+    MARKS = os.environ.get("HF_MARKS", "/data/huggingface/.pulled")
 
     lock = threading.Lock()
     state = {"busy": False, "log": [], "result": ""}
@@ -132,6 +135,53 @@ data:
         except Exception:
             pass
         return 0
+
+
+    def repo_of(spec):
+        return spec.split("@")[0]
+
+
+    def cached_models(cfg):
+        """Models on the data volume, with their size; active = the configured model or drafter."""
+        active = {repo_of(cfg.get("TENSORFOLD_MODEL", "")), repo_of(cfg.get("TENSORFOLD_DRAFTER", ""))}
+        out = []
+        try:
+            names = sorted(os.listdir(HUB))
+        except OSError:
+            return out
+        for d in names:
+            m = re.match(r"^models--([^-].*?)--(.+)$", d)
+            if not m:
+                continue
+            repo = m.group(1) + "/" + m.group(2)
+            size = 0
+            blobs = os.path.join(HUB, d, "blobs")
+            try:
+                for f in os.listdir(blobs):
+                    try:
+                        size += os.lstat(os.path.join(blobs, f)).st_size
+                    except OSError:
+                        pass
+            except OSError:
+                pass
+            out.append({"repo": repo, "size": size, "active": repo in active})
+        return out
+
+
+    def delete_model(repo):
+        """Remove a cached model and its 'already pulled' markers, so a later switch downloads it again."""
+        d = os.path.join(HUB, "models--" + repo.replace("/", "--"))
+        shutil.rmtree(d)
+        shutil.rmtree(os.path.join(HUB, ".locks", "models--" + repo.replace("/", "--")), ignore_errors=True)
+        prefix = repo.replace("/", "_")
+        try:
+            for f in os.listdir(MARKS):
+                rest = f[len(prefix):]
+                if f == prefix or (f.startswith(prefix + "_") and re.fullmatch(r"[0-9a-f]{7,40}", rest[1:])):
+                    os.remove(os.path.join(MARKS, f))
+        except OSError:
+            pass
+        log(f"removed {repo} from disk")
 
 
     def apply(model, drafter):
@@ -202,7 +252,8 @@ data:
         return {"model": cfg.get("TENSORFOLD_MODEL", ""), "drafter": cfg.get("TENSORFOLD_DRAFTER", ""),
                 "served": served(pod) if ready else "", "phase": phase, "ready": ready,
                 "busy": state["busy"], "log": state["log"], "result": state["result"],
-                "requests": running_requests() if ready else 0, "presets": PRESETS}
+                "requests": running_requests() if ready else 0, "presets": PRESETS,
+                "cached": cached_models(cfg)}
 
 
     PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
@@ -211,7 +262,7 @@ data:
     h1{font-size:1.3rem}code{background:#eee;padding:1px 4px;border-radius:3px;word-break:break-all}
     .card{border:1px solid #ddd;border-radius:8px;padding:1rem;margin:1rem 0}
     button{padding:.45rem .9rem;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer}
-    button:disabled{background:#999;cursor:default}.row{display:flex;gap:.5rem;align-items:center;margin:.4rem 0;flex-wrap:wrap}
+    button.del{background:#b91c1c}button:disabled{background:#999;cursor:default}.row{display:flex;gap:.5rem;align-items:center;margin:.4rem 0;flex-wrap:wrap}
     .row span{flex:1;min-width:14rem}input[type=text]{width:100%;padding:.4rem;box-sizing:border-box}
     pre{background:#111;color:#ddd;padding:.7rem;border-radius:6px;max-height:14rem;overflow:auto;font-size:12px}
     .ok{color:#15803d}.bad{color:#b91c1c}.mut{color:#666;font-size:13px}</style>
@@ -224,18 +275,25 @@ data:
     <p><input type=text id=d placeholder="drafter org/model[@revision] (optional)"></p>
     <label><input type=checkbox id=force> switch even if requests are running</label>
     <p><button onclick="go(document.getElementById('m').value,document.getElementById('d').value)">Switch</button></p></div>
+    <div class=card><b>Downloaded models</b><p class=mut>The active model and drafter can't be removed. A removed model downloads again the next time you switch to it.</p><div id=cached></div></div>
     <div class=card><b>Progress</b><pre id=log></pre></div>
     <script>
     const $=id=>document.getElementById(id);let busy=false;
     async function go(m,d){if(!m)return;if(!confirm('Switch to '+m+'? Replies in progress are cut off and the engine restarts.'))return;
      const r=await fetch('switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:m,drafter:d,force:$('force').checked})});
      const j=await r.json();if(!r.ok)alert(j.error);poll()}
+    async function rm(repo){if(!confirm('Delete '+repo+' from disk? It will download again if you switch to it later.'))return;
+     const r=await fetch('delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo:repo})});
+     const j=await r.json();if(!r.ok)alert(j.error);poll()}
+    function gb(n){return (n/1073741824).toFixed(1)+' GB'}
     function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
     async function poll(){try{const r=await fetch('status');if(r.status==401){location='login';return}const s=await r.json();busy=s.busy;
      $('cur').innerHTML='<b>Serving:</b> <code>'+esc(s.served||'(nothing yet)')+'</code> <span class="'+(s.ready?'ok':'bad')+'">'+esc(s.phase)+'</span><br>'
       +'<span class=mut>configured model <code>'+esc(s.model)+'</code>'+(s.drafter?' drafter <code>'+esc(s.drafter)+'</code>':'')+' &middot; '+s.requests+' request(s) running</span>'
       +(s.result?'<br><b>Last switch:</b> '+esc(s.result):'');
      $('presets').innerHTML=s.presets.map(p=>'<div class=row><span><b>'+esc(p.name)+'</b> <span class=mut>'+esc(p.note||'')+'</span><br><code>'+esc(p.model)+'</code>'+(p.drafter?' + <code>'+esc(p.drafter)+'</code>':'')+'</span><button '+(s.busy||(p.model==s.model&&p.drafter==s.drafter)?'disabled':'')+' onclick="go(\\''+p.model+'\\',\\''+p.drafter+'\\')">'+(p.model==s.model&&p.drafter==s.drafter?'Active':'Switch')+'</button></div>').join('');
+     $('cached').innerHTML=s.cached.length?s.cached.map(c=>'<div class=row><span><code>'+esc(c.repo)+'</code> <span class=mut>'+gb(c.size)+'</span></span>'
+      +(c.active?'<span class=mut>active</span>':'<button class=del '+(s.busy?'disabled':'')+' data-repo="'+esc(c.repo)+'" onclick="rm(this.dataset.repo)">Delete</button>')+'</div>').join(''):'<span class=mut>none</span>';
      $('log').textContent=s.log.join('\\n')||'(no switch yet)'}catch(e){}setTimeout(poll,busy?3000:6000)}
     poll()</script>"""
 
@@ -295,6 +353,21 @@ data:
                 return self.send(403, LOGIN.replace("%s", "<p style=color:#b91c1c>wrong token</p>"))
             if not self.authed():
                 return self.send(401, json.dumps({"error": "login required"}), "application/json")
+            if p == "/delete":
+                try:
+                    repo = json.loads(raw).get("repo", "")
+                    with lock:
+                        if state["busy"]:
+                            return self.send(409, json.dumps({"error": "a switch is running; try again when it is done"}), "application/json")
+                        match = [c for c in cached_models(config()) if c["repo"] == repo]
+                        if not REPO.match(repo) or "@" in repo or not match:
+                            return self.send(404, json.dumps({"error": "that model isn't on disk"}), "application/json")
+                        if match[0]["active"]:
+                            return self.send(409, json.dumps({"error": "that model is active; switch to another first"}), "application/json")
+                        delete_model(repo)
+                    return self.send(200, json.dumps({"deleted": repo}), "application/json")
+                except Exception as e:  # noqa
+                    return self.send(500, json.dumps({"error": str(e)}), "application/json")
             if p != "/switch":
                 return self.send(404, "{}", "application/json")
             try:
@@ -335,6 +408,8 @@ spec:
         app: tensorfold-switcher
     spec:
       serviceAccountName: tensorfold-switcher
+      nodeSelector:
+        kubernetes.io/hostname: turing-six      # the data volume is local-path, so it lives on the engine's node
       containers:
       - name: switcher
         image: python:3.12-alpine
@@ -360,10 +435,14 @@ spec:
           limits: { memory: 128Mi }
         volumeMounts:
         - { name: code, mountPath: /app }
+        - { name: data, mountPath: /data }
       volumes:
       - name: code
         configMap:
           name: tensorfold-switcher-code
+      - name: data              # the engine's model cache, so models can be deleted from the page
+        persistentVolumeClaim:
+          claimName: tensorfold-data
 ---
 apiVersion: v1
 kind: Service

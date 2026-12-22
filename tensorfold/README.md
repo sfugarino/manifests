@@ -61,6 +61,9 @@ browser: preset buttons, or any Hugging Face repo id with an optional drafter. I
 It is behind a token: `kubectl -n tensorfold get secret tensorfold-switcher -o jsonpath='{.data.token}' | base64 -d`.
 Unlike TensorFold Web's catalog it accepts models outside the catalog. A switch cuts off replies in progress, so it
 refuses while requests are running unless you tick the box. `install.sh` installs it.
+The page also lists the models downloaded on the data volume, each with a Delete button (hidden for the active model and
+drafter, and refused while a switch is running). To see the volume, the switcher is pinned to turing-six and mounts
+`tensorfold-data`; a deleted model downloads again the next time you switch to it.
 
 TensorFold Web's own model switcher doesn't work here: 1.4.5 refuses to switch an engine it didn't start
 ("the engine is remote"), and it doesn't use the engine's `/v1/switch` API.
