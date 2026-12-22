@@ -31,11 +31,19 @@ singleuser:
   - display_name: "GPU Server"
     description: "Spawns a notebook server with access to a GPU"
     kubespawner_override:
-      image: quay.io/jupyter/pytorch-notebook:cuda12-latest
+      # Built on turing-five from jetson-notebook/Dockerfile; exists only in that node's Docker store.
+      image: jetson-notebook:torch2.9.1
+      image_pull_policy: Never
       extra_resource_limits:
         nvidia.com/gpu: "1"
 
 # scheduling relates to the user-scheduler pods and user-placeholder pods.
+# 10.0.0.237 is claimed by the router (it answers ARP for it), so pin another pool address.
+proxy:
+  service:
+    annotations:
+      metallb.universe.tf/loadBalancerIPs: 10.0.0.247
+
 scheduling:
   userScheduler:
     nodeSelector:
@@ -43,6 +51,8 @@ scheduling:
 
 # prePuller relates to the hook|continuous-image-puller DaemonsSets
 prePuller:
+  # the GPU profile image is local to turing-five, so there is nothing to pull
+  pullProfileListImages: false
   hook:
     nodeSelector:
       kubernetes.io/hostname: turing-five
