@@ -71,7 +71,7 @@ data:
     MARKS = os.environ.get("HF_MARKS", "/data/huggingface/.pulled")
 
     lock = threading.Lock()
-    state = {"busy": False, "log": [], "result": ""}
+    state = {"busy": False, "log": [], "result": "", "reason": ""}
 
 
     def log(msg):
@@ -184,6 +184,27 @@ data:
         log(f"removed {repo} from disk")
 
 
+    def explain(pod, container, init=False, lines=12):
+        """Why a container failed: its exit code and the last lines it printed, kept in the progress log."""
+        st = cstat(pod, container, init)
+        term = st.get("lastState", {}).get("terminated") or st.get("state", {}).get("terminated") or {}
+        head = "exit code %s%s" % (term.get("exitCode", "?"), " (%s)" % term["reason"] if term.get("reason") else "")
+        txt = ""
+        for prev in ("&previous=true", ""):
+            try:
+                txt = kube("GET", f"/api/v1/namespaces/{NS}/pods/{pod['metadata']['name']}/log?container={container}"
+                           f"{prev}&tailLines=60&limitBytes=20000", raw=True)
+                break
+            except Exception:
+                continue
+        keep = [l.rstrip()[:300] for l in txt.splitlines()
+                if l.strip() and not re.search(r"GET /(health|metrics|v1)", l)][-lines:]
+        state["reason"] = head + ("\n" + "\n".join(keep) if keep else "")
+        log(f"{container}: {head}")
+        for l in keep:
+            log("    " + l)
+
+
     def apply(model, drafter):
         """Set the model, restart the engine, wait. True when it is ready."""
         before = {p["metadata"]["name"] for p in engine_pods()}
@@ -208,9 +229,11 @@ data:
             term = pull.get("state", {}).get("terminated")
             if term and term.get("exitCode", 0) != 0:
                 log("the model download failed (check the repo id, or HF_TOKEN for gated models)")
+                explain(pod, "pull-model", init=True)
                 return False
             if eng.get("restartCount", 0) > 0:
                 log("the engine exited on startup")
+                explain(pod, "engine")
                 return False
             if eng.get("ready"):
                 log("engine ready, serving " + (served(pod) or "?"))
@@ -220,6 +243,9 @@ data:
                 log(now)
                 last = now
         log(f"the engine wasn't ready within {WAIT}s")
+        new = [p for p in engine_pods() if p["metadata"]["name"] not in before]
+        if new:
+            explain(new[-1], "engine")
         return False
 
 
@@ -229,6 +255,7 @@ data:
             old_m, old_d = cfg.get("TENSORFOLD_MODEL", ""), cfg.get("TENSORFOLD_DRAFTER", "")
             if apply(model, drafter):
                 state["result"] = "ok"
+                state["reason"] = ""
             else:
                 log(f"going back to {old_m}")
                 ok = apply(old_m, old_d)
@@ -251,7 +278,7 @@ data:
             phase = "ready" if ready else ("downloading the model" if pull.get("state", {}).get("running") else "starting")
         return {"model": cfg.get("TENSORFOLD_MODEL", ""), "drafter": cfg.get("TENSORFOLD_DRAFTER", ""),
                 "served": served(pod) if ready else "", "phase": phase, "ready": ready,
-                "busy": state["busy"], "log": state["log"], "result": state["result"],
+                "busy": state["busy"], "log": state["log"], "result": state["result"], "reason": state["reason"],
                 "requests": running_requests() if ready else 0, "presets": PRESETS,
                 "cached": cached_models(cfg)}
 
@@ -264,7 +291,7 @@ data:
     button{padding:.45rem .9rem;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer}
     button.del{background:#b91c1c}button:disabled{background:#999;cursor:default}.row{display:flex;gap:.5rem;align-items:center;margin:.4rem 0;flex-wrap:wrap}
     .row span{flex:1;min-width:14rem}input[type=text]{width:100%;padding:.4rem;box-sizing:border-box}
-    pre{background:#111;color:#ddd;padding:.7rem;border-radius:6px;max-height:14rem;overflow:auto;font-size:12px}
+    pre.why{background:#fef2f2;color:#7f1d1d;max-height:10rem}pre{background:#111;color:#ddd;padding:.7rem;border-radius:6px;max-height:14rem;overflow:auto;font-size:12px}
     .ok{color:#15803d}.bad{color:#b91c1c}.mut{color:#666;font-size:13px}</style>
     <h1>TensorFold models</h1>
     <div class=card id=cur>loading...</div>
@@ -290,7 +317,8 @@ data:
     async function poll(){try{const r=await fetch('status');if(r.status==401){location='login';return}const s=await r.json();busy=s.busy;
      $('cur').innerHTML='<b>Serving:</b> <code>'+esc(s.served||'(nothing yet)')+'</code> <span class="'+(s.ready?'ok':'bad')+'">'+esc(s.phase)+'</span><br>'
       +'<span class=mut>configured model <code>'+esc(s.model)+'</code>'+(s.drafter?' drafter <code>'+esc(s.drafter)+'</code>':'')+' &middot; '+s.requests+' request(s) running</span>'
-      +(s.result?'<br><b>Last switch:</b> '+esc(s.result):'');
+      +(s.result?'<br><b>Last switch:</b> '+esc(s.result):'')
+      +(s.reason?'<pre class=why>'+esc(s.reason)+'</pre>':'');
      $('presets').innerHTML=s.presets.map(p=>'<div class=row><span><b>'+esc(p.name)+'</b> <span class=mut>'+esc(p.note||'')+'</span><br><code>'+esc(p.model)+'</code>'+(p.drafter?' + <code>'+esc(p.drafter)+'</code>':'')+'</span><button '+(s.busy||(p.model==s.model&&p.drafter==s.drafter)?'disabled':'')+' onclick="go(\\''+p.model+'\\',\\''+p.drafter+'\\')">'+(p.model==s.model&&p.drafter==s.drafter?'Active':'Switch')+'</button></div>').join('');
      $('cached').innerHTML=s.cached.length?s.cached.map(c=>'<div class=row><span><code>'+esc(c.repo)+'</code> <span class=mut>'+gb(c.size)+'</span></span>'
       +(c.active?'<span class=mut>active</span>':'<button class=del '+(s.busy?'disabled':'')+' data-repo="'+esc(c.repo)+'" onclick="rm(this.dataset.repo)">Delete</button>')+'</div>').join(''):'<span class=mut>none</span>';
@@ -381,7 +409,7 @@ data:
                     r = running_requests()
                     if r and not j.get("force"):
                         return self.send(409, json.dumps({"error": f"the engine is answering {r} request(s); tick the box to switch anyway"}), "application/json")
-                    state["busy"], state["result"] = True, ""
+                    state["busy"], state["result"], state["reason"] = True, "", ""
                 threading.Thread(target=do_switch, args=(model, drafter), daemon=True).start()
                 return self.send(202, json.dumps({"started": True}), "application/json")
             except Exception as e:  # noqa
