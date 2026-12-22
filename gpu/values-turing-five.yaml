@@ -1,0 +1,13 @@
+# Device plugin for turing-five (Jetson Orin Nano). The node runs k3s with
+# --docker and Docker's default-runtime is already nvidia, so the pod must not
+# set runtimeClassName (the docker-based kubelet rejects RuntimeClass handlers).
+nodeSelector:
+  kubernetes.io/hostname: turing-five
+runtimeClassName: null
+config:
+  name: time-slicing-config
+nfd:
+  enabled: false
+gfd:
+  enabled: false
+deviceDiscoveryStrategy: tegra

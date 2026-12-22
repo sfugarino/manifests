@@ -1,22 +1,16 @@
-# Plugin configuration
-# Only one of "name" or "map" should ever be set for a given deployment.
-# Use "name" to point to an external ConfigMap with a list of configurations.
-# Use "map" to build an integrated ConfigMap from a set of configurations as
-# part of this helm chart. An example of setting "map" might be:
-# config:
-#   map:
-#     default: |-
-#       version: v1
-#       flags:
-#         migStrategy: none
-#     mig-single: |-
-#       version: v1
-#       flags:
-#         migStrategy: single
-#     mig-mixed: |-
-#       version: v1
-#       flags:
-#         migStrategy: mixed
 config:
-  # ConfigMap name if pulling from an external ConfigMap
-  name: "time-slicing-config"
+  name: time-slicing-config
+deviceIDStrategy: index
+deviceListStrategy: envvar
+gfd:
+  enabled: true
+  nameOverride: gpu-feature-discovery
+  securityContext:
+    privileged: true
+nfd:
+  enableNodeFeatureApi: true
+# turing-five (Jetson, k3s --docker) is handled by the separate nvdp-five release,
+# see values-turing-five.yaml
+nodeSelector:
+  kubernetes.io/hostname: turing-six
+runtimeClassName: nvidia
