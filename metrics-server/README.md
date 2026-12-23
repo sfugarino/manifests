@@ -49,7 +49,7 @@ The numbers are an instantaneous reading, not history. For history and graphs us
 
 Who reads it here:
 
-- **Homepage** (`../homepage/homepage-cr.yaml`) has RBAC for `metrics.k8s.io`, for its Kubernetes widgets.
+- **Homepage** (`../homepage/`) would read it for its Kubernetes widgets, but it isn't deployed.
 - **The Kubernetes MCP server** has read access to the metrics API (`../mcp/README.md`).
 - **KEDA** doesn't use it. KEDA serves its own external metrics (`../keda/README.md`).
 - No `HorizontalPodAutoscaler` exists in the cluster, so nothing scales on it today.
