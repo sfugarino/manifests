@@ -63,16 +63,15 @@ spec:
           value: "False"
         - name: ENABLE_FOLLOW_UP_GENERATION
           value: "False"
+        # Telemetry export is off. It used to send traces and metrics to http://198.168.1.101:4317, which looks like a
+        # typo for 192.168.1.x and is a public address. To turn it back on, set these to "true" and add
+        # OTEL_EXPORTER_OTLP_ENDPOINT with a collector address you control.
         - name: ENABLE_OTEL
-          value: "true"
+          value: "false"
         - name: ENABLE_OTEL_TRACES
-          value: "true"
+          value: "false"
         - name: ENABLE_OTEL_METRICS
-          value: "true"
-        - name: OTEL_EXPORTER_OTLP_INSECURE
-          value: "true" # Use insecure connection for OTLP
-        - name: OTEL_EXPORTER_OTLP_ENDPOINT
-          value: http://198.168.1.101:4317 # Connect to Grafana OTel collector
+          value: "false"
         - name: OTEL_SERVICE_NAME
           value: open-webui
         ports:

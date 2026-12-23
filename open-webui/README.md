@@ -5,10 +5,10 @@ Open WebUI v0.13.5 (the CUDA image), namespace `open-webui`: a chat front end fo
 > **There is no login.** `WEBUI_AUTH` is `False`, so anyone on the LAN who can reach `http://10.0.0.239` can use
 > Open WebUI, read the stored chats and change its settings. Turn auth on before exposing it further.
 
-> **Telemetry may be going to the wrong address.** The Deployment enables OpenTelemetry traces and metrics and
-> sends them to `http://198.168.1.101:4317`. That looks like a typo for `192.168.1.x`: `198.168.x.x` is a **public**
-> range, not a private one, so the data would leave the LAN if anything answers there. Fix the address or set
-> `ENABLE_OTEL`, `ENABLE_OTEL_TRACES` and `ENABLE_OTEL_METRICS` to `"false"`. The live Deployment has the same value.
+> **Telemetry is off.** The Deployment used to export OpenTelemetry traces and metrics to `http://198.168.1.101:4317`,
+> which looks like a typo for `192.168.1.x` and is a public address. It was switched off on 2026-12-23 (`ENABLE_OTEL`,
+> `ENABLE_OTEL_TRACES` and `ENABLE_OTEL_METRICS` are `"false"`, and the endpoint was removed), in both the cluster and
+> `deployment.yaml`.
 
 ## What is deployed
 
@@ -23,7 +23,9 @@ Open WebUI v0.13.5 (the CUDA image), namespace `open-webui`: a chat front end fo
 
 ## Settings in the Deployment
 
-These only **seed a fresh install**. Once a value is saved in the app (Admin settings), the copy in its database
+These only **seed a fresh install**. **The live Deployment doesn't have them:** `deployment.yaml` defines the `RAG_*`, `TASK_*`
+and `ENABLE_*_GENERATION` variables, but they were never applied to the cluster, so the running app uses what is saved in its
+database. Applying the file adds the variables without changing saved settings. Once a value is saved in the app (Admin settings), the copy in its database
 (`webui.db`) wins over the environment variable.
 
 | What | Setting |
@@ -65,5 +67,5 @@ The chat models themselves are not set here. Their connections are stored in the
 ## Checked (2026-12-23)
 
 - The pod is running on `turing-four`, `http://10.0.0.239/` returns 200, and the app reports version 0.13.5.
-- The live Deployment has `WEBUI_AUTH=False` and the `198.168.1.101` telemetry address.
-- Not checked: a chat or an upload, or whether the telemetry address answers.
+- The live Deployment has `WEBUI_AUTH=False` and telemetry off; the pod restarted cleanly on `turing-four` and reports 0.13.5.
+- Not checked: a chat or an upload.
