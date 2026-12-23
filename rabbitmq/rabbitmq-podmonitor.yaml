@@ -5,7 +5,7 @@ metadata:
   name: rabbitmq
   namespace: rabbitmq-system
   labels:
-    release: prometheus   # matches the Prometheus podMonitorSelector
+    release: prometeus-stack   # matches the Prometheus podMonitorSelector
 spec:
   podMetricsEndpoints:
   - port: prometheus

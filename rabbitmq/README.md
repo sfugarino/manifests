@@ -60,10 +60,11 @@ Apps in the cluster can read the same secret (`username`, `password`, `host`, `p
 - Management API answers on `<node>:31672`; AMQP port `30672` is open.
 - Created a queue, published a message, read it back and deleted the queue through the management API.
 - The Prometheus endpoint returns metrics (322 `rabbitmq_*` series).
-- Not tested: the Prometheus targets in Grafana, and a failover (there is one replica).
+- Prometheus targets are `up` for the broker (`podMonitor/rabbitmq-system/rabbitmq`) and the operator. A `ServiceMonitor` named `rabbitmq` that already existed in the namespace also scrapes the broker, so the broker is scraped twice.
+- Not tested: failover (there is one replica).
 
 ## Changes from the original files
 
 - Removed the hardcoded `admin`/`admin` login; the operator-generated secret is used instead.
 - The memory watermark was an absolute 2GB, equal to the container limit; it is now relative (0.6).
-- Added the install script, NodePort service and a broker PodMonitor; both PodMonitors now carry `release: prometheus` and a namespace to match the Prometheus selector.
+- Added the install script, NodePort service and a broker PodMonitor; both PodMonitors now carry `release: prometeus-stack` and a namespace to match the Prometheus selector.
