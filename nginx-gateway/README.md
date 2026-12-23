@@ -12,7 +12,7 @@ is deployed and how the one Gateway in use is built.
 | Control plane | Deployment `ngf-nginx-gateway-fabric`, 1 replica (on `dragon-two`) |
 | Helm release | `ngf`, revision 1, installed 2026-05-14, **no user values** (chart defaults) |
 | GatewayClass | `nginx`, controller `gateway.nginx.org/nginx-gateway-controller`, accepted |
-| Gateway API CRDs | `v1.6.3`, **standard** channel (`HTTPRoute`, `GRPCRoute`, `TLSRoute`, `Gateway`, ...) |
+| Gateway API CRDs | `v1.6.3`, **standard** channel (`HTTPRoute`, `GRPCRoute`, `TLSRoute`, `Gateway`, ...). **Supplied by k3s**, not by this install (see below). |
 | NGF config | `NginxGateway/ngf-config`: log level `info` |
 | Class defaults | `NginxProxy/ngf-proxy-config`: dual-stack, data plane image `nginx-gateway-fabric/nginx:2.6.0`, 1 replica, Service type `LoadBalancer` with `externalTrafficPolicy: Local` |
 | TLS between control and data plane | Certificates `nginx`, `nginx-gateway` and `nginx-gateway-ca`, issued by cert-manager (see `../cert-manager/README.md`) |
@@ -47,13 +47,16 @@ A request whose `Host` header matches no route gets a 404 from the data plane.
 ## Install
 
 ```bash
-# Gateway API CRDs (standard channel), then the chart
-kubectl kustomize "https://github.com/nginx/nginx-gateway-fabric/config/crd/gateway-api/standard?ref=v2.6.0" | kubectl apply -f -
 helm install ngf oci://ghcr.io/nginx/charts/nginx-gateway-fabric --version 2.6.0 -n nginx-gateway --create-namespace
 ```
 
-I haven't confirmed these are the commands that were used originally. The chart installs the controller; the
-`gateway-api` CRDs have to be there first.
+I haven't confirmed this is the command that was used originally.
+
+**The Gateway API CRDs come from k3s.** k3s ships them as a built-in add-on (`gateway-api-crd`, applied from
+`/var/lib/rancher/k3s/server/manifests/gateway-api-crd.yaml`), and they are the standard channel at v1.6.3. Don't
+apply a separate set on this cluster: k3s would overwrite it, and the version follows the k3s release (see
+`../system-upgrade/README.md`). On a cluster without k3s's copy you would need to install them first, from the
+Gateway API release that matches the NGF version.
 
 ## Adding another Gateway
 
