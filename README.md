@@ -54,11 +54,11 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 | [`mcp/`](mcp/) | Model Context Protocol servers for Kubernetes and MinIO |
 
 **Written up but not deployed:** [`loki/`](loki/), [`redis/`](redis/), [`mysql/`](mysql/),
-[`mongodb/`](mongodb/). **Old files kept for reference:** [`postgres/`](postgres/).
+[`mongodb/`](mongodb/), [`opensearch/`](opensearch/). **Old files kept for reference:** [`postgres/`](postgres/).
 
-Also documented: [`vllm/`](vllm/) (not deployed).
-Other directories ([`comfyui/`](comfyui/), [`langflow/`](langflow/), [`opensearch/`](opensearch/),
-[`traefik/`](traefik/) and so on) have no README yet.
+Also documented, not deployed: [`vllm/`](vllm/), [`langflow/`](langflow/).
+Other directories ([`comfyui/`](comfyui/), [`traefik/`](traefik/), [`opensearch-dashboards/`](opensearch-dashboards/) and
+so on) have no README yet.
 
 ## Secrets
 
