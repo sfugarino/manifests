@@ -2,6 +2,28 @@
 
 Grafana dashboards for Ollama and Tensorfold, and the exporter and metrics proxies that feed them.
 
+## Grafana itself
+
+Grafana 13.0.1 is not installed from this directory. It comes with the `kube-prometheus-stack` release in the
+`monitoring` namespace (see `../../prometheus/README.md`), so its Deployment, Service and datasources are managed there.
+
+| | |
+|---|---|
+| Address | `http://10.0.0.244` (LoadBalancer, pinned by annotation) |
+| Login | user `admin`; the password is in the Secret `prometeus-stack-grafana` (key `admin-password`) |
+| Datasources | Prometheus and Alertmanager, provisioned from a ConfigMap. There is no Loki datasource. |
+| Dashboards | 30 ConfigMaps with the label `grafana_dashboard=1`, loaded by the sidecar: 28 from the stack and the Ollama and Tensorfold dashboards from this directory |
+| Storage | `emptyDir`. Dashboards, users and settings made in the Grafana UI are lost when the pod restarts. Keep dashboards as ConfigMaps (as here) so they survive. |
+
+```bash
+kubectl -n monitoring get secret prometeus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
+kubectl get cm -A -l grafana_dashboard=1                 # dashboards the sidecar loads
+```
+
+A `grafana-mcp` Deployment also runs in the `mcp-tools` namespace. Its manifest isn't in this repo.
+
+## Dashboards and the metrics behind them
+
 | File | What it is |
 |---|---|
 | `ollama-dashboard.json`, `ollama-dashboard-configmap.yaml` | "Ollama (k3s)" dashboard |
@@ -38,6 +60,11 @@ kubectl patch svc ollama -n ollama --type merge \
 kubectl patch svc tensorfold-engine -n tensorfold --type merge \
   -p '{"spec":{"selector":{"app":"tensorfold-engine"}}}'
 ```
+
+Current state (checked 2026-12-23): both Services select the proxies (`app: ollama-proxy` and
+`app: tensorfold-proxy`), so traffic is being measured. The proxies run on `latte-panda` (Ollama) and `turing-two`
+(Tensorfold); the exporter and Ollama itself are on `turing-six`. Prometheus has a ServiceMonitor for each of the
+three (`ollama-exporter`, `ollama-proxy`, `tensorfold-proxy`).
 
 Things to know:
 
