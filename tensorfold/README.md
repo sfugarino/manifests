@@ -64,6 +64,8 @@ refuses while requests are running unless you tick the box. `install.sh` install
 The page also lists the models downloaded on the data volume, each with a Delete button (hidden for the active model and
 drafter, and refused while a switch is running). To see the volume, the switcher is pinned to turing-six and mounts
 `tensorfold-data`; a deleted model downloads again the next time you switch to it.
+The same page is also available as an Angular app (`switcher-ui/`, served by nginx from `switcher-ui.yaml` at
+`http://10.0.0.254/`, which forwards `/api/` to the backend). Build and publish it with `switcher-ui/deploy.sh`.
 
 TensorFold Web's own model switcher doesn't work here: 1.4.5 refuses to switch an engine it didn't start
 ("the engine is remote"), and it doesn't use the engine's `/v1/switch` API.
@@ -88,6 +90,7 @@ TensorFold has only fallback code for those formats on sm_80–89, and no record
 | `namespace.yaml` | `tensorfold` namespace |
 | `pvc.yaml` | `tensorfold-data` (200 Gi: binaries + model cache), `tensorfold-web-data` (5 Gi: UI venv + history), both local-path on turing-six |
 | `switcher.yaml` | Model switcher page (RBAC, code, Deployment, LoadBalancer 10.0.0.253:8091) |
+| `switcher-ui.yaml`, `switcher-ui/` | Angular front end for the switcher (nginx, LoadBalancer 10.0.0.254; `switcher-ui/deploy.sh` builds it) |
 | `switch-model.sh` | Switches the served model between the benchmarked choices; see [Choosing a model](#choosing-a-model) |
 | `scripts-configmap.yaml` | Scripts: fetch + verify release, pull model, serve, install/run web UI |
 | `engine.yaml` | Engine Deployment (GPU, `runtimeClassName: nvidia`) + LoadBalancer Service on 8080 (pinned to 10.0.0.238) |

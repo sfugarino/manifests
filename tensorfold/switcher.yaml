@@ -190,13 +190,18 @@ data:
         term = st.get("lastState", {}).get("terminated") or st.get("state", {}).get("terminated") or {}
         head = "exit code %s%s" % (term.get("exitCode", "?"), " (%s)" % term["reason"] if term.get("reason") else "")
         txt = ""
-        for prev in ("&previous=true", ""):
-            try:
-                txt = kube("GET", f"/api/v1/namespaces/{NS}/pods/{pod['metadata']['name']}/log?container={container}"
-                           f"{prev}&tailLines=60&limitBytes=20000", raw=True)
+        for attempt in range(5):  # a container that just exited may not have its log ready yet
+            for prev in ("&previous=true", ""):
+                try:
+                    txt = kube("GET", f"/api/v1/namespaces/{NS}/pods/{pod['metadata']['name']}/log?container={container}"
+                               f"{prev}&tailLines=60&limitBytes=20000", raw=True)
+                    break
+                except Exception:
+                    txt = ""
+            if txt and "unable to retrieve container logs" not in txt:
                 break
-            except Exception:
-                continue
+            txt = ""
+            time.sleep(3)
         keep = [l.rstrip()[:300] for l in txt.splitlines()
                 if l.strip() and not re.search(r"GET /(health|metrics|v1)", l)][-lines:]
         state["reason"] = head + ("\n" + "\n".join(keep) if keep else "")
@@ -374,10 +379,22 @@ data:
             n = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(n).decode() if n else ""
             if p == "/login":
-                tok = dict(x.split("=", 1) for x in raw.split("&") if "=" in x).get("token", "")
-                tok = urllib.request.unquote(tok)
+                as_json = "json" in self.headers.get("Content-Type", "")  # the Angular app logs in with JSON
+                if as_json:
+                    try:
+                        tok = str(json.loads(raw).get("token", ""))
+                    except ValueError:
+                        tok = ""
+                else:
+                    tok = dict(x.split("=", 1) for x in raw.split("&") if "=" in x).get("token", "")
+                    tok = urllib.request.unquote(tok)
                 if hmac.compare_digest(tok.encode(), TOKEN.encode()):
-                    return self.send(302, "", extra={"Location": "./", "Set-Cookie": "tf_switch=%s; Path=/; HttpOnly; SameSite=Strict" % tok})
+                    cookie = {"Set-Cookie": "tf_switch=%s; Path=/; HttpOnly; SameSite=Strict" % tok}
+                    if as_json:
+                        return self.send(200, json.dumps({"ok": True}), "application/json", cookie)
+                    return self.send(302, "", extra={"Location": "./", **cookie})
+                if as_json:
+                    return self.send(403, json.dumps({"error": "wrong token"}), "application/json")
                 return self.send(403, LOGIN.replace("%s", "<p style=color:#b91c1c>wrong token</p>"))
             if not self.authed():
                 return self.send(401, json.dumps({"error": "login required"}), "application/json")

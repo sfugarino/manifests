@@ -1,0 +1,76 @@
+# TensorFold model switcher, Angular front end (source in switcher-ui/).
+#
+# nginx serves the built app and forwards /api/ to the Python backend in switcher.yaml (login, status, switch, delete),
+# so the browser only talks to one origin. The built files live in the ConfigMap tensorfold-switcher-ui-dist, which
+# switcher-ui/deploy.sh builds and applies, so no image or registry is needed.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tensorfold-switcher-ui-nginx
+  namespace: tensorfold
+data:
+  default.conf: |
+    server {
+      listen 8080;
+      root /usr/share/nginx/html;
+      location = /index.html { add_header Cache-Control "no-cache"; }
+      location / { try_files $uri /index.html; }
+      location /api/ {
+        proxy_pass http://tensorfold-switcher.tensorfold.svc:8091/;
+        proxy_read_timeout 30s;
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tensorfold-switcher-ui
+  namespace: tensorfold
+  labels:
+    app: tensorfold-switcher-ui
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tensorfold-switcher-ui
+  template:
+    metadata:
+      labels:
+        app: tensorfold-switcher-ui
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:alpine
+        ports:
+        - { name: http, containerPort: 8080 }
+        readinessProbe:
+          httpGet: { path: /, port: http }
+        resources:
+          requests: { cpu: 10m, memory: 16Mi }
+          limits: { memory: 64Mi }
+        volumeMounts:
+        - { name: dist, mountPath: /usr/share/nginx/html }
+        - { name: conf, mountPath: /etc/nginx/conf.d }
+      volumes:
+      - name: dist
+        configMap:
+          name: tensorfold-switcher-ui-dist
+      - name: conf
+        configMap:
+          name: tensorfold-switcher-ui-nginx
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tensorfold-switcher-ui
+  namespace: tensorfold
+  annotations:
+    metallb.io/loadBalancerIPs: 10.0.0.254
+spec:
+  type: LoadBalancer
+  selector:
+    app: tensorfold-switcher-ui
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
