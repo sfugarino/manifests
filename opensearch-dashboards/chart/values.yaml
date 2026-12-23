@@ -75,7 +75,7 @@ dashboardAnnotations: {}
 
 extraEnvs:  
   - name: OPENSEARCH_INITIAL_ADMIN_PASSWORD
-    value: "REDACTED"
+    value: "CHANGE-ME"   # set the admin password; do not commit it
     
 envFrom: []
 
