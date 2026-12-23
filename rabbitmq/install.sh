@@ -10,7 +10,7 @@ kubectl -n rabbitmq-system rollout status deploy/rabbitmq-cluster-operator --tim
 # The broker is scheduled on nodes labelled rabbitmq=true (turing-two today).
 kubectl get nodes -l rabbitmq=true -o name | grep -q . || { echo "no node has label rabbitmq=true"; exit 1; }
 
-kubectl apply -f rabbitmqcluster.yaml -f service-nodeport.yaml
+kubectl apply -f rabbitmqcluster.yaml -f service-nodeport.yaml -f ingress.yaml
 kubectl -n rabbitmq-system wait rabbitmqcluster/rabbitmqcluster --for=condition=AllReplicasReady --timeout=600s
 
 kubectl apply -f rabbitmq-servicemonitor.yaml -f rabbitmq-cluster-operator-podmonitor.yml

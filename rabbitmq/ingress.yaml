@@ -1,0 +1,50 @@
+# Management UI through NGINX Gateway Fabric (the cluster has no Ingress controller).
+# The Gateway's data-plane Service is a LoadBalancer with a fixed MetalLB address:
+#   http://rabbitmq.home.arpa   (Host header must match; point the name at 10.0.0.200)
+apiVersion: gateway.nginx.org/v1alpha2
+kind: NginxProxy
+metadata:
+  name: rabbitmq-gateway-proxy
+  namespace: rabbitmq-system
+spec:
+  kubernetes:
+    service:
+      type: LoadBalancer
+      loadBalancerIP: 10.0.0.200
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: rabbitmq-gateway
+  namespace: rabbitmq-system
+spec:
+  gatewayClassName: nginx
+  infrastructure:
+    parametersRef:
+      group: gateway.nginx.org
+      kind: NginxProxy
+      name: rabbitmq-gateway-proxy
+  listeners:
+  - name: http
+    port: 80
+    protocol: HTTP
+    hostname: rabbitmq.home.arpa
+    allowedRoutes:
+      namespaces:
+        from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rabbitmq-management
+  namespace: rabbitmq-system
+spec:
+  parentRefs:
+  - name: rabbitmq-gateway
+    sectionName: http
+  hostnames:
+  - rabbitmq.home.arpa
+  rules:
+  - backendRefs:
+    - name: rabbitmqcluster
+      port: 15672
