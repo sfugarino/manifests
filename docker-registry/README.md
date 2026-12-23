@@ -63,12 +63,29 @@ spec:
 For JupyterHub, set `singleuser.image.pullSecrets: [docker-registry-pull]` in `../jupyter/values.yaml`, and use the
 `localhost:30500/...` image with the default pull policy.
 
+## Images in the registry
+
+| Image | Used by | Notes |
+|---|---|---|
+| `jetson-notebook:torch2.9.1` | The **GPU Server** profile in `../jupyter/values.yaml` | About 9.6 GB, arm64 only. Built from `../jupyter/jetson-notebook/Dockerfile` on `turing-five` (Jetson Orin Nano: PyTorch 2.9.1, CUDA 12.6, `sm_87`). Digest `sha256:6a52c29944a2…`. |
+
+JupyterHub pulls it as `localhost:30500/jetson-notebook:torch2.9.1` with the `docker-registry-pull` secret, which has to
+exist in the `jupyter` namespace (`./pull-secret.sh jupyter`). The image used to exist only in `turing-five`'s local
+Docker store; the registry copy is now the source, so a rebuilt or new node can pull it. To rebuild and republish it, see
+`../jupyter/README.md`.
+
+I pushed it without an SSH login by running a short-lived pod on `turing-five` with the node's Docker socket mounted
+(`/var/run/docker.sock`) that ran `docker tag` and `docker push` to `localhost:30500`. Logging in to the node and pushing
+by hand works just as well.
+
 ## Tested
 
 - Pushed an image from a pod through `docker-registry.docker-registry.svc:5000` with the login.
 - Pulled it by `localhost:30500` with the pull secret on `turing-four` (containerd, arm64), `turing-five` (Docker,
   arm64) and `latte-panda` (Docker, amd64).
 - A pod without the pull secret is refused (`pull access denied`).
+- Started a Jupyter **GPU Server** from `localhost:30500/jetson-notebook:torch2.9.1` on `turing-five`: it pulled with the
+  pull secret, and PyTorch 2.9.1 saw the Orin GPU (`cuda True`, `sm_87`) and ran a matrix multiply on it.
 
 ## Housekeeping
 
