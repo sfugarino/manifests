@@ -1,0 +1,73 @@
+# NGINX Gateway Fabric
+
+NGINX Gateway Fabric 2.6.0 (Helm chart `nginx-gateway-fabric-2.6.0`, release `ngf`), namespace `nginx-gateway`.
+It implements the Kubernetes **Gateway API**; the cluster has no classic Ingress controller. **This directory
+holds no manifests.** NGF is already running, but nothing in this repo installs it, so this README records what
+is deployed and how the one Gateway in use is built.
+
+## What is deployed
+
+| Item | Value |
+|---|---|
+| Control plane | Deployment `ngf-nginx-gateway-fabric`, 1 replica (on `dragon-two`) |
+| Helm release | `ngf`, revision 1, installed 2026-05-14, **no user values** (chart defaults) |
+| GatewayClass | `nginx`, controller `gateway.nginx.org/nginx-gateway-controller`, accepted |
+| Gateway API CRDs | `v1.6.3`, **standard** channel (`HTTPRoute`, `GRPCRoute`, `TLSRoute`, `Gateway`, ...) |
+| NGF config | `NginxGateway/ngf-config`: log level `info` |
+| Class defaults | `NginxProxy/ngf-proxy-config`: dual-stack, data plane image `nginx-gateway-fabric/nginx:2.6.0`, 1 replica, Service type `LoadBalancer` with `externalTrafficPolicy: Local` |
+| TLS between control and data plane | Certificates `nginx`, `nginx-gateway` and `nginx-gateway-ca`, issued by cert-manager (see `../cert-manager/README.md`) |
+
+NGF creates a data-plane Deployment and Service **for each Gateway**, in the Gateway's own namespace.
+
+## Gateways in use
+
+| Gateway | Namespace | Address | Routes |
+|---|---|---|---|
+| `rabbitmq-gateway` | `rabbitmq-system` | `10.0.0.200` | `rabbitmq-management` for `rabbitmq.home.arpa` |
+
+Its manifests are in `../rabbitmq/ingress.yaml`. It's the pattern to copy:
+
+- An **`NginxProxy`** in the Gateway's namespace sets the Service to `LoadBalancer` with a fixed
+  `loadBalancerIP` from the MetalLB pool (see `../metallb/README.md`).
+- The **`Gateway`** points at it with `spec.infrastructure.parametersRef`, and has a listener with a `hostname`.
+- An **`HTTPRoute`** in the same namespace attaches to the listener (`parentRefs` with `sectionName`) and sends
+  the hostname to a Service.
+
+```bash
+kubectl get gatewayclass,gateway,httproute -A
+kubectl -n nginx-gateway logs deploy/ngf-nginx-gateway-fabric
+kubectl -n <namespace> get pods -l gateway.networking.k8s.io/gateway-name=<gateway>   # its data plane
+```
+
+A request whose `Host` header matches no route gets a 404 from the data plane.
+
+## Install
+
+```bash
+# Gateway API CRDs (standard channel), then the chart
+kubectl kustomize "https://github.com/nginx/nginx-gateway-fabric/config/crd/gateway-api/standard?ref=v2.6.0" | kubectl apply -f -
+helm install ngf oci://ghcr.io/nginx/charts/nginx-gateway-fabric --version 2.6.0 -n nginx-gateway --create-namespace
+```
+
+I haven't confirmed these are the commands that were used originally. The chart installs the controller; the
+`gateway-api` CRDs have to be there first.
+
+## Adding another Gateway
+
+The MetalLB pool has addresses free again (`10.0.0.200-221`), so a Gateway can take a LoadBalancer IP. Copy
+`../rabbitmq/ingress.yaml`, change the names, namespace, address, hostname and backend, and add the hostname to
+your DNS or hosts file.
+
+## Not in use
+
+- **TLS listeners.** Every listener is plain HTTP. cert-manager's Gateway API support is on, so a listener
+  could take a certificate from an issuer, but none does.
+- `../nginx-ingress/` has `Ingress` objects with `ingressClassName: nginx` for `*.local` hosts. The cluster has no
+  IngressClass and no Ingress controller, so those files can't work as written. Use Gateway API routes instead.
+
+## Checked (2026-12-23)
+
+- The control plane and the `rabbitmq-gateway` data plane are running; the GatewayClass is accepted and the
+  Gateway is programmed.
+- `http://rabbitmq.home.arpa/` returns 200, and a wrong Host header returns 404.
+- Not checked: TLS listeners, an NGF upgrade, or a data plane with more than one replica.
