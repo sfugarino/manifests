@@ -1,0 +1,103 @@
+# Self-hosted ntfy (push notifications) for Alertmanager and your phone. See README.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ntfy
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ntfy-config
+  namespace: ntfy
+data:
+  server.yml: |
+    base-url: "http://10.0.0.201"
+    listen-http: ":80"
+    cache-file: "/var/lib/ntfy/cache.db"
+    cache-duration: "72h"
+    auth-file: "/var/lib/ntfy/user.db"
+    # Every topic needs a login or a token; users and their access are created with `ntfy user` and `ntfy access`.
+    auth-default-access: "deny-all"
+    enable-signup: false
+    enable-login: true
+    log-level: info
+    # iPhones only get instant notifications through ntfy.sh. To enable that (only message IDs are sent there, never the
+    # content), uncomment the next line:
+    # upstream-base-url: "https://ntfy.sh"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ntfy-data
+  namespace: ntfy
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ntfy
+  namespace: ntfy
+spec:
+  replicas: 1
+  # One replica on a ReadWriteOnce volume: stop the old pod before starting the new one
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ntfy
+  template:
+    metadata:
+      labels:
+        app: ntfy
+        homelab/stateful-app: "true"
+    spec:
+      nodeSelector:
+        homelab/stateful: "true"
+      containers:
+      - name: ntfy
+        image: binwiederhier/ntfy:v2.38.4
+        args: ["serve"]
+        ports:
+        - name: http
+          containerPort: 80
+        readinessProbe:
+          httpGet: {path: /v1/health, port: http}
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: {path: /v1/health, port: http}
+          initialDelaySeconds: 20
+          periodSeconds: 20
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {cpu: 500m, memory: 256Mi}
+        volumeMounts:
+        - {name: config, mountPath: /etc/ntfy}
+        - {name: data, mountPath: /var/lib/ntfy}
+      volumes:
+      - name: config
+        configMap:
+          name: ntfy-config
+      - name: data
+        persistentVolumeClaim:
+          claimName: ntfy-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ntfy
+  namespace: ntfy
+  annotations:
+    metallb.io/loadBalancerIPs: 10.0.0.201
+spec:
+  type: LoadBalancer
+  selector:
+    app: ntfy
+  ports:
+  - name: http
+    port: 80
+    targetPort: http

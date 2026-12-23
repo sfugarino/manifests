@@ -65,50 +65,32 @@ Grafana has Prometheus and Alertmanager datasources only; there is no Loki datas
 
 ## Alerting
 
-Alerts go to your phone through [ntfy](https://ntfy.sh) (set up 2026-12-23). Before this, Alertmanager's only receiver was
-`"null"`, so nothing was ever delivered.
+Alerts go to your phone through the self-hosted ntfy server (`../ntfy/README.md`; set up 2026-12-23). Before that, Alertmanager's
+only receiver was `"null"`, so nothing was ever delivered.
 
 | | |
 |---|---|
-| Receiver | `ntfy`: a webhook to `https://ntfy.sh/<topic>?template=alertmanager`, which ntfy formats into a readable push |
-| Topic | A long random name that acts as the password for the topic. It lives only in the cluster Secret `alertmanager-ntfy-config` (key `alertmanager.yaml`), **not in git** |
+| Receiver | `ntfy`: a webhook to `http://ntfy.ntfy.svc.cluster.local/alerts?template=alertmanager`, which ntfy formats into a readable push. Alertmanager authenticates with a bearer token |
 | Routing | Grouped by alert name and namespace; repeats every 12 hours; resolved alerts are sent too. `Watchdog`, `InfoInhibitor` and `severity=info` go to `null` on purpose. A `critical` alert suppresses the `warning` of the same name |
-| Config | `values-alerting.yaml` (in git) points the Alertmanager at that Secret; `alertmanager-config.example.yaml` is the Secret's content with the topic replaced by a placeholder |
+| Config | Lives in the cluster Secret `alertmanager-ntfy-config` (key `alertmanager.yaml`), **not in git**, because it holds the token. `values-alerting.yaml` points Alertmanager at it, and `alertmanager-config.example.yaml` is its content with the token replaced by a placeholder |
 
-**Subscribe:** install the ntfy app on your phone, add the topic and (if it's not `ntfy.sh`) the server. Read the topic with
-`kubectl -n monitoring get secret alertmanager-ntfy-config -o jsonpath='{.data.alertmanager\.yaml}' | base64 -d | grep ntfy.sh`.
-Anyone who knows the topic can read and publish to it, so keep it private. ntfy.sh keeps messages for 12 hours.
+**Subscribe** on your phone: see `../ntfy/README.md`. The alerts never leave the LAN.
 
-**Privacy:** alerts name nodes, namespaces and pods, and they pass through the public ntfy.sh server. Self-host ntfy if that
-matters.
-
-**Rebuild the Secret** (for example on a new cluster):
+**Rebuild the Secret** (for example on a new cluster), after the ntfy user and token exist:
 
 ```bash
-TOPIC="homelab-alerts-$(openssl rand -hex 16)"; echo "$TOPIC"        # note it and subscribe
-sed "s#<YOUR-SECRET-TOPIC>#$TOPIC#" alertmanager-config.example.yaml > /tmp/alertmanager.yaml
+TOKEN=$(kubectl -n ntfy get secret ntfy-credentials -o jsonpath='{.data.alertmanager-token}' | base64 -d)
+sed "s#<TOKEN>#$TOKEN#" alertmanager-config.example.yaml > /tmp/alertmanager.yaml
 kubectl -n monitoring create secret generic alertmanager-ntfy-config --from-file=alertmanager.yaml=/tmp/alertmanager.yaml
 rm /tmp/alertmanager.yaml
 ```
 
-**Test:** post a fake alert (it arrives about 30 seconds later, because of the group wait):
-
-```bash
-kubectl -n monitoring run amq --rm -it --restart=Never --image=curlimages/curl -- sh -c 'curl -s -X POST -H "Content-Type: application/json" \
-  http://prometeus-stack-kube-prome-alertmanager:9093/api/v2/alerts \
-  -d "[{\"labels\":{\"alertname\":\"NotificationTest\",\"severity\":\"warning\"},\"annotations\":{\"summary\":\"test\"}}]"'
-```
+**Test:** post a fake alert (it arrives about 30 seconds later, because of the group wait); the command is in `../ntfy/README.md`.
 
 **Rules removed for k3s.** `values-alerting.yaml` turns off the kube-proxy, controller-manager, scheduler and etcd monitors and
 rules. k3s doesn't expose those components and uses SQLite instead of etcd, so `KubeProxyDown`, `KubeControllerManagerDown` and
 `KubeSchedulerDown` fired all the time. The change removed 17 objects (ServiceMonitors, rules, Services, ConfigMaps) and touched
 nothing else.
-
-**Phone calls (not set up).** ntfy can ring a phone for urgent alerts, but only on ntfy.sh with a **paid plan**, an account whose
-number you have **verified** in the ntfy web app, and an access token. Then add a second webhook receiver for
-`severity = "critical"` alerts with `?template=alertmanager&call=<your number>` on its URL and an `authorization` block with the
-token (`http_config.authorization.credentials`), and keep the push receiver as well. SMS is not supported. This isn't configured:
-an unauthenticated `call` request would be refused.
 
 ## Upgrading
 
@@ -143,4 +125,4 @@ the storage restarts Prometheus and drops its current history. Not applied.
 
 - Prometheus, Alertmanager, Grafana, the operator and kube-state-metrics are running, and Grafana returns 200.
 - The Prometheus targets for RabbitMQ were up. Alertmanager delivers a test alert to ntfy.
-- Not checked: dashboards, or whether all 11 node-exporters are being scraped. Alert delivery to ntfy was tested with a fake alert.
+- Not checked: dashboards, or whether all 11 node-exporters are being scraped. Alert delivery to the self-hosted ntfy was tested with a fake alert.
