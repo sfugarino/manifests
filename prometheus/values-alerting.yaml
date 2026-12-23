@@ -1,0 +1,27 @@
+# Alerting overrides for the prometeus-stack release. Apply on top of the running values:
+#   helm upgrade prometeus-stack prometheus-community/kube-prometheus-stack --version 84.5.0 -n monitoring \
+#     --reuse-values -f values-alerting.yaml --server-side=false
+#
+# k3s doesn't expose the controller manager, scheduler or kube-proxy metrics and has no etcd (it uses SQLite),
+# so the stock alerts for them (KubeProxyDown, KubeControllerManagerDown, KubeSchedulerDown) always fire.
+defaultRules:
+  rules:
+    kubeProxy: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    etcd: false
+kubeProxy:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+
+# Alertmanager's routing and receivers live in a Secret created by hand, because they contain the secret ntfy topic.
+# See README.md ("Alerting").
+alertmanager:
+  alertmanagerSpec:
+    configSecret: alertmanager-ntfy-config
