@@ -1,0 +1,46 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: rabbitmq
+  namespace: rabbitmq-system
+  labels:
+    release: prometeus-stack
+    team: prometeus-stack
+spec:
+  endpoints:
+  - interval: 15s
+    port: prometheus
+    scheme: http
+    scrapeTimeout: 14s
+  - interval: 15s
+    port: prometheus-tls
+    scheme: https
+    scrapeTimeout: 14s
+    tlsConfig:
+      insecureSkipVerify: true
+  - interval: 15s
+    params:
+      family:
+      - queue_coarse_metrics
+      - queue_metrics
+    path: /metrics/detailed
+    port: prometheus
+    scheme: http
+    scrapeTimeout: 14s
+  - interval: 15s
+    params:
+      family:
+      - queue_coarse_metrics
+      - queue_metrics
+    path: /metrics/detailed
+    port: prometheus-tls
+    scheme: https
+    scrapeTimeout: 14s
+    tlsConfig:
+      insecureSkipVerify: true
+  namespaceSelector:
+    any: true
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: rabbitmq
+

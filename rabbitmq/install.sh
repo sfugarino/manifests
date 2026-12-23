@@ -13,4 +13,4 @@ kubectl get nodes -l rabbitmq=true -o name | grep -q . || { echo "no node has la
 kubectl apply -f rabbitmqcluster.yaml -f service-nodeport.yaml
 kubectl -n rabbitmq-system wait rabbitmqcluster/rabbitmqcluster --for=condition=AllReplicasReady --timeout=600s
 
-kubectl apply -f rabbitmq-podmonitor.yaml -f rabbitmq-cluster-operator-podmonitor.yml
+kubectl apply -f rabbitmq-servicemonitor.yaml -f rabbitmq-cluster-operator-podmonitor.yml

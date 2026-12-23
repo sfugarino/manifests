@@ -10,7 +10,7 @@ A single-node RabbitMQ 4.x broker managed by the
 ```
 
 It applies the pinned operator release (`v2.23.3`), waits for it, creates the broker and the NodePort
-service, and adds the Prometheus PodMonitors. It is safe to re-run.
+service, and adds the Prometheus monitors. It is safe to re-run.
 
 ## Layout
 
@@ -19,10 +19,9 @@ service, and adds the Prometheus PodMonitors. It is safe to re-run.
 | `install.sh` | Operator, broker, external service, monitors |
 | `rabbitmqcluster.yaml` | The `RabbitmqCluster`: 1 replica, 50Gi Longhorn volume, 1 CPU / 2Gi, plugins `rabbitmq_management`, `rabbitmq_shovel`, `rabbitmq_prometheus` |
 | `service-nodeport.yaml` | External access (see below) |
-| `rabbitmq-podmonitor.yaml` | Prometheus scrape of the broker (port 15692) |
+| `rabbitmq-servicemonitor.yaml` | Prometheus scrape of the broker (ports 15692, plus per-queue metrics) |
 | `rabbitmq-cluster-operator-podmonitor.yml` | Prometheus scrape of the operator |
 | `gateway.yaml`, `route*.yaml`, `cert-issuer.yaml` | Gateway API / Let's Encrypt examples for `rabbitmq.example.com`. **Not applied.** They need a real hostname, and the Gateway would need a LoadBalancer IP (the pool is full). |
-| `perftest.yaml`, `prometheus.yaml`, `enable-prometheus-metrics.sh`, `test_rmq.sh` | Older experiments and reference. Not used by `install.sh`. |
 
 ## Access
 
@@ -60,11 +59,11 @@ Apps in the cluster can read the same secret (`username`, `password`, `host`, `p
 - Management API answers on `<node>:31672`; AMQP port `30672` is open.
 - Created a queue, published a message, read it back and deleted the queue through the management API.
 - The Prometheus endpoint returns metrics (322 `rabbitmq_*` series).
-- Prometheus targets are `up` for the broker (`podMonitor/rabbitmq-system/rabbitmq`) and the operator. A `ServiceMonitor` named `rabbitmq` that already existed in the namespace also scrapes the broker, so the broker is scraped twice.
+- Prometheus targets are `up` for the broker (`serviceMonitor/rabbitmq-system/rabbitmq`) and the operator (`podMonitor/.../rabbitmq-cluster-operator`).
 - Not tested: failover (there is one replica).
 
 ## Changes from the original files
 
 - Removed the hardcoded `admin`/`admin` login; the operator-generated secret is used instead.
 - The memory watermark was an absolute 2GB, equal to the container limit; it is now relative (0.6).
-- Added the install script, NodePort service and a broker PodMonitor; both PodMonitors now carry `release: prometeus-stack` and a namespace to match the Prometheus selector.
+- Added the install script and NodePort service; the broker ServiceMonitor is now in git, and both monitors carry `release: prometeus-stack` and a namespace to match the Prometheus selector.
