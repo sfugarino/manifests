@@ -30,6 +30,7 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 | Directory | What |
 |---|---|
 | [`metallb/`](metallb/) | LoadBalancer addresses for the LAN |
+| [`gpu/`](gpu/) | NVIDIA device plugin and GPU time-slicing for the two Jetson boards |
 | [`longhorn/`](longhorn/) | Replicated block storage |
 | [`cert-manager/`](cert-manager/) | Certificates, with a private CA for LAN services |
 | [`nginx-gateway/`](nginx-gateway/) | Gateway API ingress (NGINX Gateway Fabric) |
@@ -58,8 +59,8 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 [`mongodb/`](mongodb/), [`opensearch/`](opensearch/), [`traefik/`](traefik/). **Old files kept for reference:** [`postgres/`](postgres/).
 
 Also documented, not deployed: [`vllm/`](vllm/), [`langflow/`](langflow/).
-Other directories ([`opensearch-dashboards/`](opensearch-dashboards/), [`gpu/`](gpu/), [`homepage/`](homepage/) and
-so on) have no README yet.
+Other directories ([`opensearch-dashboards/`](opensearch-dashboards/), [`homepage/`](homepage/) and so on)
+have no README yet.
 
 ## Secrets
 
