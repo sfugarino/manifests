@@ -4,7 +4,7 @@ Kubernetes manifests and notes for a **k3s homelab on a Turing Pi cluster**: ARM
 NVIDIA Jetson boards for GPU work, and an x86 LattePanda. Everything here runs on one cluster, with
 Longhorn for storage, MetalLB for LAN addresses and the NGINX Gateway Fabric for HTTPS ingress.
 
-Most directories have their own `README.md` that says what is deployed, how it is reached, what was tested, and
+Every directory has its own `README.md` that says what is deployed, how it is reached, what was tested, and
 what is still rough. The READMEs describe what the cluster is actually running, so where a directory says
 "not deployed" or "superseded", believe it.
 
@@ -25,6 +25,8 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 
 ## Directories
 
+Every directory has a `README.md`.
+
 **Platform**
 
 | Directory | What |
@@ -38,15 +40,17 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 | [`system-upgrade/`](system-upgrade/) | Rolling k3s upgrades with a Plan |
 | [`keda/`](keda/) | Event-driven autoscaling (installed, no scalers yet) |
 | [`argocd/`](argocd/) | Argo CD (installed, no applications yet) |
-| [`prometheus/`](prometheus/), [`dashboard/`](dashboard/) | Metrics, Grafana dashboards, the Kubernetes dashboard |
+| [`prometheus/`](prometheus/) | Prometheus, Alertmanager and Grafana |
+| [`dashboard/`](dashboard/) | Grafana dashboards for Ollama and TensorFold, and the Kubernetes dashboard user |
 
-**Services**
+**Running services**
 
 | Directory | What |
 |---|---|
 | [`keycloak/`](keycloak/) | Identity provider with PostgreSQL |
 | [`vault/`](vault/) | Vault, standalone with file storage |
 | [`minio/`](minio/) | S3-compatible object storage |
+| [`mssql/`](mssql/) | SQL Server (Azure SQL Edge) on ARM |
 | [`rabbitmq/`](rabbitmq/) | RabbitMQ through the cluster operator |
 | [`docker-registry/`](docker-registry/) | Private container registry |
 | [`jupyter/`](jupyter/) | JupyterHub with CPU and Jetson GPU profiles |
@@ -54,12 +58,22 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 | [`ollama/`](ollama/), [`open-webui/`](open-webui/) | Small models on the Jetson GPU, and the chat front end |
 | [`comfyui/`](comfyui/) | Image generation (SDXL) on the Jetson GPU, with TensorFold and Ollama nodes |
 | [`mcp/`](mcp/) | Model Context Protocol servers for Kubernetes and MinIO |
+| [`azurite/`](azurite/) | Azure Storage emulator (Blob, Queue, Table) |
+| [`my-func2-app/`](my-func2-app/) | An Azure Functions app |
 
-**Written up but not deployed:** [`loki/`](loki/), [`redis/`](redis/), [`mysql/`](mysql/),
-[`mongodb/`](mongodb/), [`opensearch/`](opensearch/), [`traefik/`](traefik/), [`homepage/`](homepage/). **Old files kept for reference:** [`postgres/`](postgres/).
+**Written up but not deployed**
 
-Also documented, not deployed: [`vllm/`](vllm/), [`langflow/`](langflow/).
-Other directories ([`opensearch-dashboards/`](opensearch-dashboards/) and a few more) have no README yet.
+| Directory | What |
+|---|---|
+| [`loki/`](loki/) | Log storage and collection (Loki and Alloy) |
+| [`opensearch/`](opensearch/), [`opensearch-dashboards/`](opensearch-dashboards/), [`openrag/`](openrag/), [`docling/`](docling/), [`langflow/`](langflow/) | The search and RAG stack, and Langflow |
+| [`vllm/`](vllm/), [`llama-cpp/`](llama-cpp/), [`onyx/`](onyx/) | Other LLM serving and search options |
+| [`redis/`](redis/), [`mysql/`](mysql/), [`mongodb/`](mongodb/) | Databases |
+| [`traefik/`](traefik/), [`homepage/`](homepage/) | Traefik as a Gateway API controller, and a start page |
+
+**Old or stray files** (superseded or unusable, and mostly safe to delete): [`postgres/`](postgres/) (do not apply),
+[`mongo/`](mongo/), [`nfs/`](nfs/), [`ingress/`](ingress/), [`nginx-ingress/`](nginx-ingress/),
+[`cert-issuer/`](cert-issuer/), [`aspnet/`](aspnet/), [`pytorch/`](pytorch/).
 
 ## Secrets
 
