@@ -17,15 +17,15 @@ loki:
       s3forcepathstyle: true
       region: null
       insecure: true
-      # <1>
-      # http<s>://<username>:<secret>@<fqdn>:<port>
-      endpoint: http://admin:password@minio.minio.svc.cluster.local:9000
-      accessKeyId: REDACTED
-      secretAccessKey: REDACTED
+      # Credentials come from the loki-minio-credentials Secret (singleBinary.extraEnvFrom below);
+      # Loki expands ${...} because of -config.expand-env=true.
+      endpoint: http://minio.minio.svc.cluster.local:9000
+      accessKeyId: ${MINIO_ACCESS_KEY_ID}
+      secretAccessKey: ${MINIO_SECRET_ACCESS_KEY}
 
   storage_config:
     aws:
-      s3: http://admin:password@minio.minio.svc.cluster.local:9000
+      s3: http://${MINIO_ACCESS_KEY_ID}:${MINIO_SECRET_ACCESS_KEY}@minio.minio.svc.cluster.local:9000
       s3forcepathstyle: true
 
   schemaConfig:
@@ -63,6 +63,9 @@ loki:
 deploymentMode: SingleBinary
 
 singleBinary:
+  extraEnvFrom:
+  - secretRef:
+      name: loki-minio-credentials   # keys: MINIO_ACCESS_KEY_ID, MINIO_SECRET_ACCESS_KEY
   resources:
     requests:
       cpu: 1
