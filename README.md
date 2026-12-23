@@ -37,6 +37,7 @@ Every directory has a `README.md`.
 | [`cert-manager/`](cert-manager/) | Certificates, with a private CA for LAN services |
 | [`nginx-gateway/`](nginx-gateway/) | Gateway API ingress (NGINX Gateway Fabric) |
 | [`metrics-server/`](metrics-server/) | `kubectl top` (a k3s built-in) |
+| [`coredns/`](coredns/) | Cluster DNS made highly available (2 replicas, off the GPU boards) |
 | [`system-upgrade/`](system-upgrade/) | Rolling k3s upgrades with a Plan |
 | [`keda/`](keda/) | Event-driven autoscaling (installed, no scalers yet) |
 | [`argocd/`](argocd/) | Argo CD (installed, no applications yet) |

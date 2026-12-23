@@ -1,0 +1,17 @@
+spec:
+  replicas: 2
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          # latte-panda can't pull images from external registries (its node DNS can't resolve them)
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: kubernetes.io/hostname, operator: NotIn, values: [latte-panda]}
+          # Prefer the stable stateful nodes, away from the GPU boards
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - {key: homelab/stateful, operator: In, values: ["true"]}

@@ -1,0 +1,15 @@
+# Makes CoreDNS highly available. k3s deploys CoreDNS itself and does not set `replicas` or `affinity` in the manifest it
+# applies, so these survive k3s restarts (re-check after a k3s upgrade). See README.md.
+#
+# Apply with:  kubectl -n kube-system patch deploy coredns --patch-file coredns-patch.yaml
+#              kubectl apply -f coredns-ha.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: coredns
+  namespace: kube-system
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      k8s-app: kube-dns
