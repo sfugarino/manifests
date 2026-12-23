@@ -1,14 +1,17 @@
+# NodePort, not LoadBalancer: the MetalLB pool (10.0.0.236-254) is full. Every node answers on 30500, so nodes pull
+# from localhost:30500, which container runtimes allow over plain HTTP without any per-node configuration.
+# In-cluster clients can also use docker-registry.docker-registry.svc:5000.
 apiVersion: v1
 kind: Service
 metadata:
   name: docker-registry
   namespace: docker-registry
 spec:
-  type: ClusterIP
-  ports:
-  - name: docker-registry
-    protocol: TCP
-    port: 5000
-    targetPort: 5000
+  type: NodePort
   selector:
     app: docker-registry
+  ports:
+  - name: registry
+    port: 5000
+    targetPort: registry
+    nodePort: 30500

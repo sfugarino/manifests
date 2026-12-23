@@ -4,52 +4,51 @@ metadata:
   name: docker-registry
   namespace: docker-registry
 spec:
+  replicas: 1
+  strategy:
+    type: Recreate            # one RWO volume
   selector:
     matchLabels:
       app: docker-registry
-  replicas: 1
   template:
     metadata:
       labels:
         app: docker-registry
     spec:
-      nodeSelector:
-        kubernetes.io/hostname: turing-four
+      # Keep it off the control plane; the Longhorn volume follows the pod to any other node.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - { key: node-role.kubernetes.io/control-plane, operator: DoesNotExist }
       containers:
       - name: registry
-        image: registry:latest
-        imagePullPolicy: IfNotPresent
+        image: registry:3     # multi-arch (arm64 and amd64)
+        ports:
+        - { name: registry, containerPort: 5000 }
         env:
+        - { name: REGISTRY_AUTH, value: htpasswd }
+        - { name: REGISTRY_AUTH_HTPASSWD_REALM, value: "Registry Realm" }
+        - { name: REGISTRY_AUTH_HTPASSWD_PATH, value: /auth/htpasswd }
+        - { name: REGISTRY_STORAGE_DELETE_ENABLED, value: "true" }
+        # /v2/ answers 401 without credentials, so probe the port rather than an HTTP path
+        readinessProbe:
+          tcpSocket: { port: registry }
+        livenessProbe:
+          tcpSocket: { port: registry }
+          initialDelaySeconds: 10
+        resources:
+          requests: { cpu: 20m, memory: 64Mi }
+          limits: { memory: 512Mi }
         volumeMounts:
-        - name: repo-volume
-          mountPath: "/var/lib/registry"
-        - name: cert-volume
-          mountPath: "/certs"
-          readOnly: true
-        - name: auth-volume
-          mountPath: "/auth"
-          readOnly: true
-        env:
-        - name: REGISTRY_AUTH
-          value: "htpasswd"
-        - name: REGISTRY_AUTH_HTPASSWD_REALM
-          value: "Registry Realm"
-        - name: REGISTRY_AUTH_HTPASSWD_PATH
-          value: "/auth/htpasswd"
-        - name: REGISTRY_HTTP_TLS_CERTIFICATE
-          value: "/certs/tls.crt"
-        - name: REGISTRY_HTTP_TLS_KEY
-          value: "/certs/tls.key"
-        - name: REGISTRY_STORAGE_DELETE_ENABLED
-          value: "true"
+        - { name: data, mountPath: /var/lib/registry }
+        - { name: auth, mountPath: /auth, readOnly: true }
       volumes:
-      - name: repo-volume
+      - name: data
         persistentVolumeClaim:
           claimName: docker-registry-pvc
-      - name: cert-volume
-        secret: 
-          secretName: registry-service-tls-secret
-      - name: auth-volume
+      - name: auth
         secret:
           secretName: docker-registry-auth
-
