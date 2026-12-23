@@ -1,0 +1,96 @@
+# JupyterHub on k3s
+
+JupyterHub (Helm chart `jupyterhub/jupyterhub` 4.3.2) in the `jupyter` namespace, with a CPU profile and a GPU profile.
+Everything runs on `turing-five`, a Jetson Orin Nano, which is the only node with a GPU these notebooks can use.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `install-jupyter.sh` | `helm upgrade --install` of the chart with `values.yaml` + `secrets.yaml` (chart version via `CHART_VERSION`) |
+| `uninstall-jupyter.sh` | Removes the release |
+| `values.yaml` | Our settings (below) |
+| `default-values.yaml` | The chart's defaults, for reference only |
+| `secrets.yaml` | **Git-ignored.** Login settings: `hub.config.Authenticator.admin_users`, `allowed_users` and `DummyAuthenticator.password` |
+| `secrets.example.yaml` | Template for `secrets.yaml` |
+| `jetson-notebook/Dockerfile` | The GPU notebook image (below) |
+
+## Install
+
+```
+cp secrets.example.yaml secrets.yaml     # set the users and a shared password
+./install-jupyter.sh
+```
+
+The hub is at `http://10.0.0.247`. Everyone logs in with the shared password from `secrets.yaml`, and only the names in
+`allowed_users` get in. The first install also needs the GPU plugin and the notebook image described below.
+
+`kubectl port-forward` doesn't work against the hub because the nodes have no `socat`; use the LoadBalancer IP.
+
+## What `values.yaml` sets
+
+- **Placement:** hub, user scheduler, pre-puller and single-user pods are all pinned to `turing-five`.
+- **Hub database:** a 10 Gi `local-path` PVC.
+- **User storage:** 2 Gi per user, dynamic, `longhorn`.
+- **Profiles:** `CPU Server` (default, `quay.io/jupyter/base-notebook`) and `GPU Server` (the Jetson image,
+  `nvidia.com/gpu: 1`).
+- **Service IP:** `proxy-public` is pinned to `10.0.0.247` with `metallb.universe.tf/loadBalancerIPs`. MetalLB's first
+  free address, `10.0.0.237`, is answered by the router (MAC `c8:6c:3d:ad:ed:20`), so traffic never reached the hub.
+- **Pre-puller:** `pullProfileListImages: false`, since the GPU image exists only on `turing-five` and can't be pulled.
+- **Auth:** the dummy authenticator; the credentials come from `secrets.yaml`.
+
+## GPU: how it works on the Jetson
+
+The stock GPU images fail on this node (`no kernel image is available`) because they carry no `sm_87` kernels, so the
+GPU profile uses an image built for the Orin. Three pieces make it work:
+
+1. **Device plugin, release `nvdp-five`** (namespace `nvdp`, chart `nvdp/nvidia-device-plugin` 0.20.1, values in
+   `../gpu/values-turing-five.yaml`). `turing-five` is different from `turing-six`, which runs the plain `nvdp` release:
+   - k3s runs with `--docker`, and Docker's default runtime is already `nvidia`. The docker-based kubelet rejects
+     `runtimeClassName` ("RuntimeHandler not supported"), so this release sets `runtimeClassName: null`.
+   - NVML doesn't work on Tegra, so it needs `deviceDiscoveryStrategy: tegra`.
+   - NFD and GFD are off here.
+   - `config.name: time-slicing-config` gives 4 replicas, so the node advertises `nvidia.com/gpu: 4`, like `turing-six`.
+
+   ```
+   helm upgrade --install nvdp-five nvdp/nvidia-device-plugin --version 0.20.1 -n nvdp \
+     -f ../gpu/values-turing-five.yaml
+   ```
+
+   The `nvdp` release is pinned to `turing-six` (`nodeSelector` in `../gpu/values.yaml`) so the two don't overlap.
+
+2. **Notebook image `jetson-notebook:torch2.9.1`**, built from `jetson-notebook/Dockerfile`:
+   - Ubuntu 22.04 with Python 3.10, which is all the Jetson wheels support.
+   - PyTorch 2.9.1 (plus torchvision and torchaudio) from the Jetson AI Lab index
+     `https://pypi.jetson-ai-lab.io/jp6/cu126`: CUDA 12.6, `sm_87`, aarch64.
+   - The NVIDIA runtime injects only the driver files, so the CUDA 12.6 and cuDNN 9 user-space libraries come from
+     NVIDIA's Jetson apt repo (`r36.4`). `libcudss.so.0` and cuSPARSELt come from PyPI (`nvidia-cudss-cu12<1`, because
+     the 1.x wheel provides `.so.1`).
+   - `NVIDIA_VISIBLE_DEVICES=all` and `NVIDIA_DRIVER_CAPABILITIES=all`, otherwise PyTorch reports "found no NVIDIA
+     driver".
+   - JupyterHub 5.4.2, JupyterLab and the classic notebook; user `jovyan` (uid 1000); `jupyterhub-singleuser`.
+
+   There is no registry, so the image is built **on `turing-five`** with Docker and exists only in that node's local
+   image store (about 9.6 GB). The profile uses `image_pull_policy: Never`. Copy `jetson-notebook/` to the node and run:
+
+   ```
+   docker build -t jetson-notebook:torch2.9.1 jetson-notebook/
+   ```
+
+   If the node's Docker image store is wiped, rebuild it, or the GPU profile will fail to start (`ErrImageNeverPull`).
+
+3. **Check it** from a GPU Server notebook:
+
+   ```python
+   import torch
+   torch.cuda.is_available(), torch.cuda.get_device_name(0), torch.cuda.get_arch_list()
+   # (True, 'Orin', ['sm_87'])
+   ```
+
+## Other things to know
+
+- A running server keeps its old image. After changing the image or the profile, stop the server from
+  *File > Hub Control Panel* and start a new one.
+- Four GPU Servers can run at once because of time-slicing, but they share the Orin Nano's one small GPU.
+- `turing-one` (control plane) has no GPU. Free-to-run-anywhere pods were moved off it, and it carries a soft
+  `node-role.kubernetes.io/control-plane=true:PreferNoSchedule` taint.
