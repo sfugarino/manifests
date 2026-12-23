@@ -1,34 +1,45 @@
+# Persistent standalone Vault: file storage on a Longhorn volume. Not dev mode.
 global:
   namespace: vault
 
 server:
-   affinity:
-     nodeAffinity:
-       requiredDuringSchedulingIgnoredDuringExecution:
-         nodeSelectorTerms:
-         - matchExpressions:
-           - key: kubernetes.io/hostname
-             operator: In
-             values:
-             - turing-two
-   ha:
-     enabled: false
-   dataStorage:
-     enabled: true
-     size: 1Gi    # Storage size for Vault data
-     storageClass: local-path
-   standalone:
-     enabled: true
-   auditStorage:
-     enabled: true
-   serviceAccount:
-     create: true
-     createSecret: true
+  image:
+    tag: "1.21.2"
+  # Longhorn volumes can follow the pod, so use the stateful node group instead of one hostname.
+  nodeSelector:
+    homelab/stateful: "true"
+  updateStrategyType: RollingUpdate
+  ha:
+    enabled: false
+  standalone:
+    enabled: true
+    config: |
+      ui = true
+      listener "tcp" {
+        tls_disable     = 1
+        address         = "[::]:8200"
+        cluster_address = "[::]:8201"
+      }
+      storage "file" {
+        path = "/vault/data"
+      }
+  dataStorage:
+    enabled: true
+    size: 5Gi
+    storageClass: longhorn
+  auditStorage:
+    enabled: true
+    size: 2Gi
+    storageClass: longhorn
+  serviceAccount:
+    create: true
+
 injector:
   enabled: true
+
 ui:
   enabled: true
   serviceType: LoadBalancer
   annotations:
-    # Pinned to its existing address: the router's DHCP range still overlaps the MetalLB pool
+    # Pinned to its existing address (see ../metallb/README.md)
     metallb.io/loadBalancerIPs: 10.0.0.241

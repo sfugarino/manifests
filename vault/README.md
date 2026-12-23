@@ -1,39 +1,58 @@
 # Vault
 
 HashiCorp Vault from the official Helm chart (`hashicorp/vault` 0.32.0, Vault 1.21.2), namespace `vault`.
+Standalone, **persistent**: file storage on a Longhorn volume. It is not in dev mode.
 
-> **The running Vault is in dev mode.** It was installed with `server.dev.enabled: true`, so the pod runs
-> `vault server -dev`: storage is **in memory**, it starts already unsealed with one key share, and the
-> root token is fixed. Everything stored in it is **lost whenever the pod restarts** (it has restarted
-> 6 times). Do not keep anything in it that you can't recreate. There is no PVC.
+## Install
+
+```bash
+helm repo add hashicorp https://helm.releases.hashicorp.com
+helm install vault hashicorp/vault --version 0.32.0 -n vault --create-namespace -f values.yaml
+```
+
+Then initialise it once. The output is shown only once, so keep it safe:
+
+```bash
+umask 077
+kubectl -n vault exec vault-0 -- vault operator init -key-shares=5 -key-threshold=3 -format=json > unseal-keys.json
+```
+
+`unseal-keys.json` holds the 5 unseal keys and the root token. It is git-ignored; back it up somewhere
+off the cluster. If you lose 3 of the 5 keys, the data cannot be recovered.
+
+## Unseal after every restart
+
+Vault starts sealed whenever the pod restarts and does not unseal itself. Use any 3 of the 5 keys:
+
+```bash
+kubectl -n vault exec -it vault-0 -- vault operator unseal      # run three times, one key each
+kubectl -n vault exec vault-0 -- vault status
+```
+
+Nothing automates this yet. While Vault is sealed, anything that reads from it fails; today nothing in the
+cluster does.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `values.yaml` | Intended standalone setup: 1Gi `local-path` data and audit volumes, pinned to `turing-two`, UI on LoadBalancer `10.0.0.241`. **It does not match what is running.** |
+| `values.yaml` | Standalone, file storage, Longhorn volumes, UI on LoadBalancer `10.0.0.241` |
 | `default-values.yaml` | The chart's default values, for reference |
-| `unseal-keys.txt` | **Git-ignored.** Output of an earlier `vault operator init` (5 shares, threshold 3). It does not belong to the running dev instance. |
+| `unseal-keys.json` | **Git-ignored.** The unseal keys and root token for the current install |
+| `unseal-keys.old.txt` | **Git-ignored.** Keys from an earlier init (5 shares, threshold 3). They don't match this install; delete the file once you're sure you don't need it |
 | `base64` | **Git-ignored.** Local scratch file |
 
-Never commit `unseal-keys.txt` or `base64`; both are listed in `.gitignore`.
+`.gitignore` covers `unseal-keys*` and `base64`. Never commit them.
 
 ## What is deployed
 
-Helm release `vault`, revision 1, installed 2026-05-23. The values it was installed with
-(`helm get values vault -n vault`):
-
-```yaml
-global: {enabled: true, namespace: vault}
-server:
-  dev: {enabled: true}
-  dataStorage: {enabled: true, size: 50Gi, storageClass: longhorn}   # no PVC exists, because dev mode ignores it
-  nodeSelector: {kubernetes.io/hostname: turing-two}
-  standalone: {enabled: true}
-ui: {enabled: true, serviceType: LoadBalancer}
-```
-
-The repo's `values.yaml` differs: no `dev`, `local-path` 1Gi storage, and the pinned UI address.
+| Item | Value |
+|---|---|
+| Storage | `file` backend at `/vault/data` on PVC `data-vault-0` (Longhorn, 5Gi) |
+| Audit volume | PVC `audit-vault-0` (Longhorn, 2Gi). No audit device is enabled yet: `vault audit enable file file_path=/vault/audit/audit.log` |
+| Scheduling | Nodes labelled `homelab/stateful=true`; a Longhorn volume can follow the pod |
+| TLS | Off |
+| Injector | Enabled (`vault-agent-injector`); nothing uses it yet |
 
 ## Access
 
@@ -42,35 +61,19 @@ The repo's `values.yaml` differs: no `dev`, `local-path` 1Gi storage, and the pi
 | UI and API | `http://10.0.0.241:8200` |
 | In cluster | `http://vault.vault.svc:8200` |
 
-The UI Service is pinned to `10.0.0.241` by the `metallb.io/loadBalancerIPs` annotation in `values.yaml`
-(see `../metallb/README.md`). TLS is off.
+The UI Service is pinned to `10.0.0.241` by the `metallb.io/loadBalancerIPs` annotation (see `../metallb/README.md`).
+Log in to the UI with the root token from `unseal-keys.json`, and create narrower tokens or policies for real
+use rather than keeping the root token around.
 
-```bash
-kubectl -n vault exec vault-0 -- vault status
-```
+## Tested (2026-12-23)
 
-## Moving to a real (persistent) install
+- Fresh install, `vault status` shows storage type `file`, 5 shares, threshold 3.
+- Wrote a key-value secret, deleted the pod, unsealed with 3 keys, and read the secret back.
+- The UI address `10.0.0.241:8200` reports initialised and unsealed, and the UI page returns 200.
+- Not tested: a node failure with the volume moving to another node, restoring from a Longhorn backup.
 
-1. Edit `values.yaml` so it matches what you want, and make sure `server.dev` is not enabled.
-2. Replace the release:
-   ```bash
-   helm upgrade --install vault hashicorp/vault -n vault -f values.yaml
-   ```
-   This restarts Vault and **discards everything in the dev instance**.
-3. Initialise it once and keep the output somewhere safe (it is only shown once):
-   ```bash
-   kubectl -n vault exec vault-0 -- vault operator init -key-shares=5 -key-threshold=3
-   ```
-4. Unseal with 3 of the 5 keys after every restart:
-   ```bash
-   kubectl -n vault exec vault-0 -- vault operator unseal
-   ```
+## History
 
-Storage choice: the `local-path` volume in `values.yaml` lives on `turing-two` only, so Vault can't move
-nodes. A Longhorn volume can follow the pod, at the price of the node-down handling described in the
-cluster's other stateful apps.
-
-## Not checked
-
-- Whether anything depends on data stored in the current dev instance.
-- Whether `unseal-keys.txt` still matches any live Vault.
+Until 2026-12-23 the release ran in dev mode (`vault server -dev`: in-memory, no PVC, fixed root token),
+so its data was lost on every restart. Nothing in the cluster or repo used it. It was replaced by an
+uninstall and a fresh install, because a StatefulSet can't gain volume claims in an upgrade.
