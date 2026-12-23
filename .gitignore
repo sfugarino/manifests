@@ -1,0 +1,11 @@
+# Secrets and private keys: keep them out of git. Create the real files from the *.example.yaml
+# files or with the create-credentials scripts.
+*.key
+key.pem
+*.pfx
+htpasswd
+tokens.txt
+**/secrets.yaml
+langflow/postgres-secret.yaml
+mysql/secret.yaml
+opensearch-dashboards/secret.yaml

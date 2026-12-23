@@ -11,12 +11,3 @@ spec:
   resources:
     requests:
       storage: 50Gi
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: hf-token-secret
-  namespace: vllm
-type: Opaque
-stringData:
-  token: "REDACTED"

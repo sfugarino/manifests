@@ -5,10 +5,10 @@ Files for running MongoDB 8.2 as a TLS-enabled replica set with the MongoDB Kube
 `mongodb` namespace holds no pods, no `MongoDBCommunity` resource and no operator; it has only leftovers from
 May 2026 (below). The setup follows MongoDB's sample guide.
 
-> **Weak passwords in the repo.** `set-env.sh` sets the admin, user and search-sync passwords as short literals
-> (4 and 5 characters), and the repo is public. Don't reuse them. The same words are probably in the three
-> Secrets still in the namespace, which I haven't read. Replace all of them with random values before deploying
-> (the way `../keycloak/create-credentials.sh` does).
+> **Passwords.** `set-env.sh` used to set the admin, user and search-sync passwords as short literals in a public
+> repo, and the same words are probably in the three Secrets still in the namespace (not read). The scripts now
+> require `MDB_ADMIN_USER_PASSWORD`, `MDB_USER_PASSWORD` and `MDB_SEARCH_SYNC_USER_PASSWORD` in the environment, so
+> export strong random values before you `source set-env.sh`, and replace the old Secrets.
 
 ## Files
 

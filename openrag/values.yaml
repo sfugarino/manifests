@@ -24,7 +24,7 @@ global:
     port: 9200                             # Default HTTPS port for managed OpenSearch
     scheme: "https"                       # https for production SaaS
     username: "admin"                     # OpenSearch username
-    password: "REDACTED"                          # OpenSearch password (stored in secret)
+    password: ""                          # OpenSearch password (stored in secret)
     indexName: "documents"                # OpenSearch index name
 
   docling:
@@ -101,8 +101,8 @@ langflow:
   auth:
     autoLogin: false
     superuser: "admin"                    # Langflow superuser username
-    superuserPassword: "REDACTED"                 # Langflow superuser password (stored in secret)
-    apiKey: "REDACTED"                            # Optional: pre-generated API key
+    superuserPassword: ""                 # Langflow superuser password (stored in secret)
+    apiKey: ""                            # Optional: pre-generated API key
     keyRetries: 15                        # Number of retries for key generation
     keyRetryDelay: 2.0                    # Delay between retries
     secretKey: ""                         # Langflow secret key for JWT (stored in secret)

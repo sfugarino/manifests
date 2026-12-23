@@ -7,7 +7,7 @@ helm upgrade --install --debug --kube-context "${K8S_CTX}" \
 
 # Create admin user secret
 kubectl create secret generic mdb-admin-user-password \
-  --from-literal=password="mdb-admin" \
+  --from-literal=password="${MDB_ADMIN_USER_PASSWORD}" \
   --dry-run=client -o yaml | kubectl apply  --namespace "${MDB_NS}" -f -
 
 # Create search sync source user secret

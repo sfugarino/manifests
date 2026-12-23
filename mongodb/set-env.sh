@@ -25,11 +25,11 @@ export MDB_TLS_CA_ISSUER="${MDB_RESOURCE_NAME}-cluster-issuer"
 export MDB_VERSION="8.2.0"
 
 # root admin user for convenience, not used here at all in this guide
-export MDB_ADMIN_USER_PASSWORD="admin"
+export MDB_ADMIN_USER_PASSWORD="${MDB_ADMIN_USER_PASSWORD:?set MDB_ADMIN_USER_PASSWORD to a strong random password first}"
 # regular user performing restore and search queries on sample mflix database
-export MDB_USER_PASSWORD="user"
+export MDB_USER_PASSWORD="${MDB_USER_PASSWORD:?set MDB_USER_PASSWORD to a strong random password first}"
 # user for MongoDB Search to connect to the replica set to synchronise data from
-export MDB_SEARCH_SYNC_USER_PASSWORD="user"
+export MDB_SEARCH_SYNC_USER_PASSWORD="${MDB_SEARCH_SYNC_USER_PASSWORD:?set MDB_SEARCH_SYNC_USER_PASSWORD to a strong random password first}"
 
 export OPERATOR_HELM_CHART="mongodb/mongodb-kubernetes"
 # comma-separated key=value pairs for additional parameters passed to the helm-chart installing the operator

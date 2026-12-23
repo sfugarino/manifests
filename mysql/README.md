@@ -4,17 +4,16 @@ A single MySQL 8.0 server on a Longhorn volume, exposed with a LoadBalancer. **N
 2026-12-23 there is no `mysql` namespace, and no MySQL pod, Service or PVC. Nothing else in this repo refers to it,
 and no pod in the cluster has a `mysql://` URL.
 
-> **The root password is committed.** `secret.yaml` holds the MySQL root password (base64 is not encryption; it
-> is 10 characters). The repository is public and the file is in git history, so treat that password as exposed
-> and don't reuse it. Replace it with a random one before deploying, the way `../keycloak/create-credentials.sh`
-> and `../minio/create-credentials.sh` do, and take `secret.yaml` out of the repo.
+> **Secrets are not in git any more.** The root password used to be committed in `secret.yaml`. That file is now
+> git-ignored, and `secret.example.yaml` shows the shape. The old password was exposed in a public repo, so don't
+> reuse it: use a random one (the example file shows the command).
 
 ## Files
 
 | File | Purpose |
 |---|---|
 | `mysql-pvc.yaml` | PVC `mysql-pvc` in namespace `mysql`: Longhorn, **ReadWriteMany**, 30Gi |
-| `secret.yaml` | Secret `mysql-pass` with the root password (see the warning above) |
+| `secret.example.yaml` | Template for the Secret `mysql-pass` (copy to the git-ignored `secret.yaml`, or create it with `kubectl create secret`) |
 | `mysql.yaml` | Deployment `mysql`: `mysql:8.0`, 1 replica, `Recreate` strategy, pinned to `turing-three`, data in `/var/lib/mysql` |
 | `service.yaml` | Service `mysql` (LoadBalancer, port 3306) |
 
@@ -22,14 +21,13 @@ and no pod in the cluster has a `mysql://` URL.
 
 ```bash
 kubectl create namespace mysql
-kubectl apply -f mysql-pvc.yaml -f secret.yaml -f mysql.yaml -f service.yaml
+kubectl apply -f mysql-pvc.yaml -f secret.yaml -f mysql.yaml -f service.yaml     # secret.yaml: your copy of secret.example.yaml
 ```
 
 The files don't create the namespace. Use a Secret with a new password rather than the committed one.
 
 ## Problems to fix first
 
-- **The committed password** (above).
 - **The database is exposed.** The Service is a LoadBalancer, so anything on the LAN can try the root login on
   port 3306. Use a ClusterIP Service if only in-cluster apps connect, and create a separate user per app instead of
   sharing root.

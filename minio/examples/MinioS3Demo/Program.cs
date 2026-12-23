@@ -6,7 +6,7 @@ using Amazon.S3.Util;
 
 var endpoint = "http://192.168.1.114:9000"; // Update with your MinIO server address
 var accessKey = Environment.GetEnvironmentVariable("MINIO_ROOT_USER") ?? "admin";
-var secretKey = Environment.GetEnvironmentVariable("MINIO_ROOT_PASSWORD") ?? "REDACTED";
+var secretKey = Environment.GetEnvironmentVariable("MINIO_ROOT_PASSWORD") ?? throw new InvalidOperationException("Set MINIO_ROOT_PASSWORD");
 
 var config = new AmazonS3Config
 {
