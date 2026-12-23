@@ -13,10 +13,10 @@ spec:
       requiredDuringSchedulingIgnoredDuringExecution:
         nodeSelectorTerms:
         - matchExpressions:
-          - key: "rabbitmq" 
+          - key: "rabbitmq"
             operator: "In"
             values:
-            - "true" 
+            - "true"
   resources:
     requests:
       cpu: 1000m
@@ -32,13 +32,10 @@ spec:
      additionalConfig: |
         log.console.level = info
         channel_max = 700
-        default_user= admin 
-        default_pass = admin
-        default_user_tags.administrator = true
-
         # https://www.rabbitmq.com/configure.html
-        vm_memory_high_watermark.absolute = 2GB
-        vm_memory_high_watermark_paging_ratio = 0.99
+        # 60% of the 2Gi container limit; an absolute 2GB equals the limit and risks an OOM kill
+        vm_memory_high_watermark.relative = 0.6
+        vm_memory_high_watermark_paging_ratio = 0.75
 
         # Statistics collection interval in milliseconds (default=5000)
         collect_statistics_interval = 5000
@@ -63,5 +60,3 @@ spec:
         management.sample_retention_policies.detailed.10 = 60
   service:
     type: ClusterIP
-
-
