@@ -21,7 +21,6 @@ service, and adds the Prometheus monitors. It is safe to re-run.
 | `service-nodeport.yaml` | External access (see below) |
 | `rabbitmq-servicemonitor.yaml` | Prometheus scrape of the broker (ports 15692, plus per-queue metrics) |
 | `rabbitmq-cluster-operator-podmonitor.yml` | Prometheus scrape of the operator |
-| `gateway.yaml`, `route*.yaml`, `cert-issuer.yaml` | Gateway API / Let's Encrypt examples for `rabbitmq.example.com`. **Not applied.** They need a real hostname, and the Gateway would need a LoadBalancer IP (the pool is full). |
 
 ## Access
 
