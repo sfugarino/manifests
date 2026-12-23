@@ -7,8 +7,8 @@ spec:
   addresses:
   # Top of 10.0.0.0/24. Router DHCP must stop at .235 or lower to avoid conflicts.
   - 10.0.0.236-10.0.0.254
-  # Added 2026-12-23 because the first range was full. The router's DHCP range must
-  # exclude 10.0.0.200-221 as well (not yet confirmed on the router).
+  # Added 2026-12-23 because the first range was full. The router's DHCP pool was lowered to 10.0.0.2-199 the
+  # same day, so neither range overlaps it any more, and the nodes are on DHCP reservations. See README.md.
   - 10.0.0.200-10.0.0.221
 ---
 apiVersion: metallb.io/v1beta1

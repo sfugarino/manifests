@@ -89,8 +89,12 @@ rm /tmp/alertmanager.yaml
 
 **Rules removed for k3s.** `values-alerting.yaml` turns off the kube-proxy, controller-manager, scheduler and etcd monitors and
 rules. k3s doesn't expose those components and uses SQLite instead of etcd, so `KubeProxyDown`, `KubeControllerManagerDown` and
-`KubeSchedulerDown` fired all the time. The change removed 17 objects (ServiceMonitors, rules, Services, ConfigMaps) and touched
-nothing else.
+`KubeSchedulerDown` fired all the time. The change removed 17 objects (ServiceMonitors, rules, Services, ConfigMaps).
+
+**Anything changed by hand on a Helm-managed object gets reverted by `helm upgrade`.** Grafana's Service had been made a
+LoadBalancer by hand, and the 2026-12-23 upgrade silently turned it back into a ClusterIP, so Grafana was unreachable at
+`10.0.0.244` until it was restored. The LoadBalancer type and the pinned address are now in `values-alerting.yaml`. After any
+upgrade, check `http://10.0.0.244`, and put any other hand-made change into a values file first.
 
 ## Upgrading
 

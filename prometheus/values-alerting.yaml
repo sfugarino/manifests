@@ -25,3 +25,11 @@ kubeEtcd:
 alertmanager:
   alertmanagerSpec:
     configSecret: alertmanager-ntfy-config
+
+# Grafana's Service was made a LoadBalancer by hand before this release was managed with values. Keep it in the values so a
+# Helm upgrade doesn't turn it back into a ClusterIP (which is what happened on 2026-12-23).
+grafana:
+  service:
+    type: LoadBalancer
+    annotations:
+      metallb.io/loadBalancerIPs: 10.0.0.244

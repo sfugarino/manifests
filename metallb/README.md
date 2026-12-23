@@ -23,9 +23,21 @@ kubectl apply -f address-pool.yaml
 | `10.0.0.236-254` | 19 | The original range |
 | `10.0.0.200-221` | 22 | Added 2026-12-23 because the first range was full |
 
-**The router's DHCP range must not include either range.** The first range assumes DHCP stops at `.235`.
-Confirm on the router that `.200-221` is excluded too. If it isn't, a device could be given an address MetalLB
-is also announcing.
+**The router's DHCP pool must not include either range.** Fixed on 2026-12-23 on the router (an Xfinity gateway at `10.0.0.1`).
+It used to cover the whole subnet, `10.0.0.2` to `10.0.0.253`, so a new device could be handed a MetalLB address (a Wi-Fi device,
+MAC `C8:6C:3D:AD:ED:20`, already held `10.0.0.237`). The steps:
+
+1. DHCP reservations were added for all 11 nodes, the Turing Pi board (`10.0.0.198`), the switch (`10.0.0.79`) and the admin
+   workstation (`10.0.0.226`), each at the address it already had.
+2. The pool's end was then lowered to **`10.0.0.199`**, so **`10.0.0.200`-`.254` are free** for MetalLB, and nothing else gets them
+   by DHCP. The pool is now `10.0.0.2`-`10.0.0.199`; the lease time is 2 days.
+
+`turing-one` (`.222`), `turing-five` (`.235`) and the workstation (`.226`) now sit outside the pool and rely on their reservations.
+The router's web form checks that a *new* reservation is inside the pool, but existing ones are kept: after the change, the
+workstation reconnected and received `10.0.0.226` again from the router. The nodes' own leases renew within a day or two and
+are expected to behave the same way; if a node ever changes address, raise the pool's end back to `10.0.0.253` on the router
+(Gateway, Connection, Local IP Network) and look at the reservation. A new device that needs a fixed address outside the pool
+has to be reserved while the pool still includes it, or set statically on the device.
 
 `10.0.0.237` is in the first range but is never used: the router answers ARP for it, so a Service given that
 address would be unreachable. Pin Services away from it. `10.0.0.255` is the broadcast address.
