@@ -50,14 +50,15 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 | [`docker-registry/`](docker-registry/) | Private container registry |
 | [`jupyter/`](jupyter/) | JupyterHub with CPU and Jetson GPU profiles |
 | [`tensorfold/`](tensorfold/) | LLM engine and model switcher |
+| [`ollama/`](ollama/), [`open-webui/`](open-webui/) | Small models on the Jetson GPU, and the chat front end |
 | [`mcp/`](mcp/) | Model Context Protocol servers for Kubernetes and MinIO |
 
 **Written up but not deployed:** [`loki/`](loki/), [`redis/`](redis/), [`mysql/`](mysql/),
 [`mongodb/`](mongodb/). **Old files kept for reference:** [`postgres/`](postgres/).
 
-Other directories ([`ollama/`](ollama/), [`open-webui/`](open-webui/), [`comfyui/`](comfyui/),
-[`vllm/`](vllm/), [`langflow/`](langflow/), [`opensearch/`](opensearch/), [`traefik/`](traefik/) and so on) have no
-README yet.
+Also documented: [`vllm/`](vllm/) (not deployed).
+Other directories ([`comfyui/`](comfyui/), [`langflow/`](langflow/), [`opensearch/`](opensearch/),
+[`traefik/`](traefik/) and so on) have no README yet.
 
 ## Secrets
 
