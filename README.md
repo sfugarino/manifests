@@ -51,13 +51,14 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 | [`jupyter/`](jupyter/) | JupyterHub with CPU and Jetson GPU profiles |
 | [`tensorfold/`](tensorfold/) | LLM engine and model switcher |
 | [`ollama/`](ollama/), [`open-webui/`](open-webui/) | Small models on the Jetson GPU, and the chat front end |
+| [`comfyui/`](comfyui/) | Image generation (SDXL) on the Jetson GPU, with TensorFold and Ollama nodes |
 | [`mcp/`](mcp/) | Model Context Protocol servers for Kubernetes and MinIO |
 
 **Written up but not deployed:** [`loki/`](loki/), [`redis/`](redis/), [`mysql/`](mysql/),
 [`mongodb/`](mongodb/), [`opensearch/`](opensearch/), [`traefik/`](traefik/). **Old files kept for reference:** [`postgres/`](postgres/).
 
 Also documented, not deployed: [`vllm/`](vllm/), [`langflow/`](langflow/).
-Other directories ([`comfyui/`](comfyui/), [`opensearch-dashboards/`](opensearch-dashboards/) and
+Other directories ([`opensearch-dashboards/`](opensearch-dashboards/), [`gpu/`](gpu/), [`homepage/`](homepage/) and
 so on) have no README yet.
 
 ## Secrets
