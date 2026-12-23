@@ -17,6 +17,8 @@ singleuser:
   image:
     name: quay.io/jupyter/base-notebook
     tag: latest
+    pullSecrets:
+    - docker-registry-pull   # login for localhost:30500; create with ../docker-registry/pull-secret.sh jupyter
   nodeSelector:
     kubernetes.io/hostname: turing-five
   storage:
@@ -31,9 +33,8 @@ singleuser:
   - display_name: "GPU Server"
     description: "Spawns a notebook server with access to a GPU"
     kubespawner_override:
-      # Built on turing-five from jetson-notebook/Dockerfile; exists only in that node's Docker store.
-      image: jetson-notebook:torch2.9.1
-      image_pull_policy: Never
+      # Built from jetson-notebook/Dockerfile and pushed to the cluster registry (see ../docker-registry/README.md).
+      image: localhost:30500/jetson-notebook:torch2.9.1
       extra_resource_limits:
         nvidia.com/gpu: "1"
 
@@ -51,7 +52,7 @@ scheduling:
 
 # prePuller relates to the hook|continuous-image-puller DaemonsSets
 prePuller:
-  # the GPU profile image is local to turing-five, so there is nothing to pull
+  # the registry image needs a pull secret the pre-puller doesn't have, so the profile images are pulled on demand
   pullProfileListImages: false
   hook:
     nodeSelector:

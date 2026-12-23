@@ -32,11 +32,12 @@ The hub is at `http://10.0.0.247`. Everyone logs in with the shared password fro
 - **Placement:** hub, user scheduler, pre-puller and single-user pods are all pinned to `turing-five`.
 - **Hub database:** a 10 Gi `local-path` PVC.
 - **User storage:** 2 Gi per user, dynamic, `longhorn`.
-- **Profiles:** `CPU Server` (default, `quay.io/jupyter/base-notebook`) and `GPU Server` (the Jetson image,
-  `nvidia.com/gpu: 1`).
+- **Profiles:** `CPU Server` (default, `quay.io/jupyter/base-notebook`) and `GPU Server` (the Jetson image from the
+  registry, `nvidia.com/gpu: 1`).
 - **Service IP:** `proxy-public` is pinned to `10.0.0.247` with `metallb.universe.tf/loadBalancerIPs`. MetalLB's first
   free address, `10.0.0.237`, is answered by the router (MAC `c8:6c:3d:ad:ed:20`), so traffic never reached the hub.
-- **Pre-puller:** `pullProfileListImages: false`, since the GPU image exists only on `turing-five` and can't be pulled.
+- **Pre-puller:** `pullProfileListImages: false`, because the registry image needs a pull secret the pre-puller doesn't
+  have; the GPU image is pulled when the first GPU server starts.
 - **Auth:** the dummy authenticator; the credentials come from `secrets.yaml`.
 
 ## GPU: how it works on the Jetson
@@ -59,7 +60,7 @@ GPU profile uses an image built for the Orin. Three pieces make it work:
 
    The `nvdp` release is pinned to `turing-six` (`nodeSelector` in `../gpu/values.yaml`) so the two don't overlap.
 
-2. **Notebook image `jetson-notebook:torch2.9.1`**, built from `jetson-notebook/Dockerfile`:
+2. **Notebook image `localhost:30500/jetson-notebook:torch2.9.1`**, built from `jetson-notebook/Dockerfile`:
    - Ubuntu 22.04 with Python 3.10, which is all the Jetson wheels support.
    - PyTorch 2.9.1 (plus torchvision and torchaudio) from the Jetson AI Lab index
      `https://pypi.jetson-ai-lab.io/jp6/cu126`: CUDA 12.6, `sm_87`, aarch64.
@@ -70,14 +71,20 @@ GPU profile uses an image built for the Orin. Three pieces make it work:
      driver".
    - JupyterHub 5.4.2, JupyterLab and the classic notebook; user `jovyan` (uid 1000); `jupyterhub-singleuser`.
 
-   There is no registry, so the image is built **on `turing-five`** with Docker and exists only in that node's local
-   image store (about 9.6 GB). The profile uses `image_pull_policy: Never`. Copy `jetson-notebook/` to the node and run:
+   The image is built **on `turing-five`** (it is arm64 and needs that node's Docker) and stored in the cluster registry
+   (`../docker-registry/`, about 9.6 GB). The GPU profile pulls it as `localhost:30500/jetson-notebook:torch2.9.1`
+   with the `docker-registry-pull` secret, which `values.yaml` lists under `singleuser.image.pullSecrets`.
+
+   To rebuild and publish it, on `turing-five` with the `jetson-notebook/` directory copied there:
 
    ```
-   docker build -t jetson-notebook:torch2.9.1 jetson-notebook/
+   docker build -t localhost:30500/jetson-notebook:torch2.9.1 jetson-notebook/
+   docker login localhost:30500 -u admin     # password: see ../docker-registry/README.md
+   docker push localhost:30500/jetson-notebook:torch2.9.1
    ```
 
-   If the node's Docker image store is wiped, rebuild it, or the GPU profile will fail to start (`ErrImageNeverPull`).
+   The pull secret has to exist in the `jupyter` namespace: `../docker-registry/pull-secret.sh jupyter`. If you change
+   the image, bump the tag in `values.yaml` and run `./install-jupyter.sh`, so nodes don't keep serving a cached tag.
 
 3. **Check it** from a GPU Server notebook:
 
