@@ -71,10 +71,6 @@ Every directory has a `README.md`.
 | [`redis/`](redis/), [`mysql/`](mysql/), [`mongodb/`](mongodb/) | Databases |
 | [`traefik/`](traefik/), [`homepage/`](homepage/) | Traefik as a Gateway API controller, and a start page |
 
-**Old or stray files** (superseded or unusable, and mostly safe to delete): [`postgres/`](postgres/) (do not apply),
-[`mongo/`](mongo/), [`nfs/`](nfs/), [`ingress/`](ingress/), [`nginx-ingress/`](nginx-ingress/),
-[`cert-issuer/`](cert-issuer/), [`aspnet/`](aspnet/), [`pytorch/`](pytorch/).
-
 ## Secrets
 
 No secrets are committed. Passwords and keys are created at install time:
@@ -88,7 +84,7 @@ No secrets are committed. Passwords and keys are created at install time:
 
 These are manifests for one specific cluster, so expect to change hostnames, IP addresses (`10.0.0.x`), node
 names, storage classes and node labels such as `homelab/stateful=true`. Read a directory's README before applying
-its files: some say not to apply certain files (for example [`postgres/`](postgres/), which is superseded).
+its files: some warn against applying certain files.
 
 ## License
 

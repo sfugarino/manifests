@@ -13,7 +13,6 @@ namespace, pod, Service or Helm release.
 | `install-server.sh` | `helm upgrade --install docling-serve extreme-structure/docling-serve --version 0.1.1 -f values.yaml -n docling --create-namespace` |
 | `uninstall-server.sh` | `helm delete docling-serve -n docling` |
 | `gateway.yaml`, `route.yaml` | A Gateway (port 5001) and an HTTPRoute for `docling.example.com` to the service `docling-serve` |
-| `../ingress/docling.yaml` | An older `Ingress` for `samland.example.com/docling` (no Ingress controller exists) |
 | `nfs-provisioner.sh`, `nfs-values.yaml` | An NFS provisioner for `192.168.1.75`. NFS isn't used in this cluster, and that address isn't on the current network. |
 | `default-values.yaml` | The chart's defaults |
 

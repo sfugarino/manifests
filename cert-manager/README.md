@@ -1,8 +1,8 @@
 # cert-manager
 
-cert-manager v1.20.2 (Helm chart `cert-manager-v1.20.2`), namespace `cert-manager`. **This directory holds no
-manifests.** cert-manager is already running, but nothing in this repo installs it, so this README records
-what is deployed. The related example files are in `../cert-issuer/`.
+cert-manager v1.20.2 (Helm chart `cert-manager-v1.20.2`), namespace `cert-manager`. cert-manager is already
+running, but nothing in this repo installs it, so this README records what is deployed. The only manifest here is
+`homelab-ca.yaml`, the private CA issuer described below.
 
 ## What is deployed
 
@@ -81,18 +81,13 @@ kubectl get issuer,clusterissuer,certificate -A
 kubectl get certificaterequest,order,challenge -A      # troubleshooting a certificate that isn't Ready
 ```
 
-## `../cert-issuer/` (not applied)
+## Let's Encrypt (not set up)
 
-An attempt at a Let's Encrypt `ClusterIssuer` and a `Certificate` for a `dashboard.local` Kubernetes dashboard.
-Neither is in the cluster, and as written they can't work:
-
-- The ACME `server` is `https://dashboard.local`, which isn't an ACME directory. Let's Encrypt's is
-  `https://acme-v02.api.letsencrypt.org/directory`.
-- Let's Encrypt can't issue for a `.local` name; it only signs publicly resolvable domains.
-- The contact email in the issuer ends in `.co`, which looks like a typo, and the DNS-01 solver points at a Cloudflare token
-  Secret that doesn't exist.
-
-For a LAN-only name, use a CA issuer like the `nginx-gateway` one instead.
+An earlier attempt at a Let's Encrypt `ClusterIssuer` for a `dashboard.local` name was removed from the repo (it is in
+git history). It couldn't work: its ACME server was set to `https://dashboard.local` instead of
+`https://acme-v02.api.letsencrypt.org/directory`, Let's Encrypt only signs publicly resolvable domains and never `.local`
+names, and its Cloudflare token Secret didn't exist. For a LAN-only name use `homelab-ca`; for a public one you need a
+real domain and a DNS-01 or HTTP-01 solver.
 
 ## Notes
 

@@ -18,7 +18,6 @@ May 2026 (below). The setup follows MongoDB's sample guide.
 | `install-operator.sh` | Installs the operator with Helm (`mongodb/mongodb-kubernetes`), then creates the three password Secrets |
 | `mongodb.yaml` | The `MongoDBCommunity` resource `mdbc-rs`: 2-member replica set, TLS on, SCRAM auth, and users `mdb-admin` (root), `mdb-user` (read/write on `sample_mflix`) and `search-sync-source` |
 | `cert` | A public CA certificate (`mdbc-rs-selfsigned-ca`, self-signed). **Expired 2026-05-18.** No private key in it. |
-| `../mongo/pvc.yaml` | An unrelated PVC `mongodb-pvc` (15Gi, `local-path`) for a namespace `asp-net` that doesn't exist. Copied from a Stack Overflow answer. Not used. |
 
 ## What is left in the cluster
 

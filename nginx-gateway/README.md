@@ -72,8 +72,8 @@ the TLS handshake ("unrecognized name") instead of returning 404. Certificates l
 
 ## Not in use
 
-- `../nginx-ingress/` has `Ingress` objects with `ingressClassName: nginx` for `*.local` hosts. The cluster has no
-  IngressClass and no Ingress controller, so those files can't work as written. Use Gateway API routes instead.
+- **Classic `Ingress` objects.** The cluster has no IngressClass and no Ingress controller, so an `Ingress` with
+  `ingressClassName: nginx` does nothing. Old experiments of that kind were removed from the repo; use Gateway API routes.
 
 ## Checked (2026-12-23)
 

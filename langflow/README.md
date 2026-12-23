@@ -18,7 +18,6 @@ in `../openrag/` also bundles its own Langflow; this directory is the standalone
 | `pvc.yaml` | Three Longhorn PVCs: `flows-pvc` (50Gi), `data-pvc` (10Gi) and `db-pvc` (1Gi) |
 | `postgres-secret.example.yaml` | Template for the database login Secret `postgres-secret` (copy to the git-ignored `postgres-secret.yaml`) |
 | `gateway.yaml`, `route-frontend.yaml` | A Gateway (`langflow`, port 8080) and an HTTPRoute for `langflow.example.com`, backed by `langflow-service` |
-| `../ingress/langflow.yaml` | An older `Ingress` for `samland.example.com`. There is no Ingress controller, and it names a Service `langflow` that the chart doesn't create |
 
 ## Problems to fix before deploying
 
