@@ -1,6 +1,8 @@
 # Management UI through NGINX Gateway Fabric (the cluster has no Ingress controller).
 # The Gateway's data-plane Service is a LoadBalancer with a fixed MetalLB address:
-#   http://rabbitmq.home.arpa   (Host header must match; point the name at 10.0.0.200)
+#   https://rabbitmq.home.arpa   (point the name at 10.0.0.200; plain HTTP redirects to HTTPS)
+# The certificate comes from the homelab-ca ClusterIssuer (../cert-manager/homelab-ca.yaml): the
+# cert-manager.io/cluster-issuer annotation on the Gateway makes cert-manager create it for the HTTPS listener.
 apiVersion: gateway.nginx.org/v1alpha2
 kind: NginxProxy
 metadata:
@@ -17,6 +19,8 @@ kind: Gateway
 metadata:
   name: rabbitmq-gateway
   namespace: rabbitmq-system
+  annotations:
+    cert-manager.io/cluster-issuer: homelab-ca
 spec:
   gatewayClassName: nginx
   infrastructure:
@@ -32,6 +36,36 @@ spec:
     allowedRoutes:
       namespaces:
         from: Same
+  - name: https
+    port: 443
+    protocol: HTTPS
+    hostname: rabbitmq.home.arpa
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - name: rabbitmq-gateway-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+---
+# Plain HTTP only redirects to HTTPS.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rabbitmq-http-redirect
+  namespace: rabbitmq-system
+spec:
+  parentRefs:
+  - name: rabbitmq-gateway
+    sectionName: http
+  hostnames:
+  - rabbitmq.home.arpa
+  rules:
+  - filters:
+    - type: RequestRedirect
+      requestRedirect:
+        scheme: https
+        statusCode: 301
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -41,7 +75,7 @@ metadata:
 spec:
   parentRefs:
   - name: rabbitmq-gateway
-    sectionName: http
+    sectionName: https
   hostnames:
   - rabbitmq.home.arpa
   rules:

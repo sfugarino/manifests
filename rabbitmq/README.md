@@ -18,7 +18,7 @@ service, and adds the Prometheus monitors. It is safe to re-run.
 |---|---|
 | `install.sh` | Operator, broker, external service, monitors |
 | `rabbitmqcluster.yaml` | The `RabbitmqCluster`: 1 replica, 50Gi Longhorn volume, 1 CPU / 2Gi, plugins `rabbitmq_management`, `rabbitmq_shovel`, `rabbitmq_prometheus` |
-| `ingress.yaml` | Management UI through NGINX Gateway Fabric: an `NginxProxy`, a `Gateway` and an `HTTPRoute` for `rabbitmq.home.arpa`, on LoadBalancer IP `10.0.0.200` |
+| `ingress.yaml` | Management UI through NGINX Gateway Fabric: an `NginxProxy`, a `Gateway` (HTTP and HTTPS listeners, certificate from the `homelab-ca` issuer) and two `HTTPRoute`s for `rabbitmq.home.arpa`, on LoadBalancer IP `10.0.0.200`. Plain HTTP redirects to HTTPS. |
 | `service-nodeport.yaml` | External AMQP on NodePort 30672 |
 | `rabbitmq-servicemonitor.yaml` | Prometheus scrape of the broker (ports 15692, plus per-queue metrics) |
 | `rabbitmq-cluster-operator-podmonitor.yml` | Prometheus scrape of the operator |
@@ -29,7 +29,7 @@ service, and adds the Prometheus monitors. It is safe to re-run.
 |---|---|
 | AMQP (in cluster) | `rabbitmqcluster.rabbitmq-system.svc:5672` |
 | AMQP (LAN) | `<node IP>:30672` |
-| Management UI (LAN) | `http://rabbitmq.home.arpa` (needs a DNS or hosts entry for `10.0.0.200`) |
+| Management UI (LAN) | `https://rabbitmq.home.arpa` (needs a DNS or hosts entry for `10.0.0.200`, and your browser must trust the CA; see `../cert-manager/README.md`). `http://` redirects with a 301. |
 | Prometheus metrics | pod port `15692` |
 
 Any node IP works for the AMQP NodePort. The UI hostname needs an entry such as

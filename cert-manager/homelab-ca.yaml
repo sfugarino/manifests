@@ -1,0 +1,35 @@
+# A private CA for LAN services. Browsers and clients must trust the CA certificate once (see README.md).
+# 1. A self-signed issuer signs the CA certificate. 2. A ClusterIssuer signs everything else with that CA.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: homelab-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: homelab-ca
+  namespace: cert-manager          # the cluster resource namespace: a ClusterIssuer reads its CA Secret here
+spec:
+  isCA: true
+  commonName: homelab-ca
+  secretName: homelab-ca
+  duration: 87600h                 # 10 years
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: homelab-selfsigned
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: homelab-ca
+spec:
+  ca:
+    secretName: homelab-ca

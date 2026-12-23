@@ -37,10 +37,33 @@ helm upgrade --install cert-manager jetstack/cert-manager --version v1.20.2 \
 
 Saving those values as a `values.yaml` here would make this repeatable. I haven't done that.
 
+## Private CA for LAN services (`homelab-ca.yaml`)
+
+`homelab-ca.yaml` creates the only `ClusterIssuer` in the cluster that other services are meant to use:
+
+1. `homelab-selfsigned` (a self-signed `ClusterIssuer`) signs the CA certificate `homelab-ca` (10 years, in the
+   `cert-manager` namespace, Secret `homelab-ca`).
+2. `homelab-ca` (a CA `ClusterIssuer`) signs service certificates.
+
+To get a certificate for a Gateway, add the annotation `cert-manager.io/cluster-issuer: homelab-ca` and an HTTPS
+listener with a `hostname` and `tls.certificateRefs` (see `../rabbitmq/ingress.yaml`). Certificates last 90
+days and renew themselves. For anything else, create a `Certificate` with `issuerRef: {name: homelab-ca, kind: ClusterIssuer}`.
+
+**Clients must trust the CA once**, or browsers and `curl` will report an untrusted certificate. Export it:
+
+```bash
+kubectl -n cert-manager get secret homelab-ca -o jsonpath='{.data.ca\.crt}' | base64 -d > homelab-ca.crt
+```
+
+On Ubuntu:
+`sudo cp homelab-ca.crt /usr/local/share/ca-certificates/homelab-ca.crt && sudo update-ca-certificates`.
+Firefox keeps its own store (Settings, Certificates, Authorities, Import). Phones and other machines each need the
+file too. The CA's private key stays in the cluster Secret; don't copy it out.
+
 ## Issuers and certificates in the cluster
 
-There is **no `ClusterIssuer`**. Every issuer is namespaced and self-signed or backed by a private CA, so no
-certificate is publicly trusted.
+The other issuers are namespaced and self-signed or backed by a private CA, so no certificate is publicly
+trusted. The two `ClusterIssuer`s above are the shared ones.
 
 | Namespace | Issuer | Type | Certificates |
 |---|---|---|---|
@@ -48,8 +71,9 @@ certificate is publicly trusted.
 | `nginx-gateway` | `selfsigned-issuer` | self-signed | `nginx-gateway-ca` (the CA) |
 | `nginx-gateway` | `nginx-gateway-issuer` | CA, from `nginx-gateway-ca` | `nginx`, `nginx-gateway` |
 | `rabbitmq-system` | `selfsigned-issuer` | self-signed | `cluster-operator-serving-cert`, `metrics-certs` (created by the RabbitMQ operator's install manifest) |
+| `rabbitmq-system` | `homelab-ca` (cluster-wide) | CA | `rabbitmq-gateway-tls`, the HTTPS certificate for `rabbitmq.home.arpa` |
 
-All six certificates are `Ready` and renew automatically. The soonest expiry is `azurite-certificate` on
+All seven certificates are `Ready` and renew automatically. The soonest expiry is `azurite-certificate` on
 2027-02-01 (renews from 2027-01-17).
 
 ```bash
@@ -78,5 +102,6 @@ For a LAN-only name, use a CA issuer like the `nginx-gateway` one instead.
 
 ## Checked (2026-12-23)
 
-- All 3 pods are running and all 6 certificates are Ready.
-- Not checked: issuing a new certificate, or a renewal.
+- All 3 pods are running and all 7 certificates are Ready.
+- Issuing a new certificate works: `rabbitmq-gateway-tls` was issued by `homelab-ca` within seconds, and the served certificate verifies against the CA.
+- Not checked: a renewal.

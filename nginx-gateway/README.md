@@ -23,15 +23,18 @@ NGF creates a data-plane Deployment and Service **for each Gateway**, in the Gat
 
 | Gateway | Namespace | Address | Routes |
 |---|---|---|---|
-| `rabbitmq-gateway` | `rabbitmq-system` | `10.0.0.200` | `rabbitmq-management` for `rabbitmq.home.arpa` |
+| `rabbitmq-gateway` | `rabbitmq-system` | `10.0.0.200` | `rabbitmq-management` for `rabbitmq.home.arpa` on HTTPS, and `rabbitmq-http-redirect` (HTTP to HTTPS) |
 
 Its manifests are in `../rabbitmq/ingress.yaml`. It's the pattern to copy:
 
 - An **`NginxProxy`** in the Gateway's namespace sets the Service to `LoadBalancer` with a fixed
   `loadBalancerIP` from the MetalLB pool (see `../metallb/README.md`).
-- The **`Gateway`** points at it with `spec.infrastructure.parametersRef`, and has a listener with a `hostname`.
-- An **`HTTPRoute`** in the same namespace attaches to the listener (`parentRefs` with `sectionName`) and sends
-  the hostname to a Service.
+- The **`Gateway`** points at it with `spec.infrastructure.parametersRef`. It has an `http` listener and an `https`
+  listener (`tls.mode: Terminate`, `certificateRefs` naming a Secret), both with a `hostname`. The annotation
+  `cert-manager.io/cluster-issuer: homelab-ca` makes cert-manager create that Secret's certificate.
+- An **`HTTPRoute`** in the same namespace attaches to the `https` listener (`parentRefs` with `sectionName`) and
+  sends the hostname to a Service. A second `HTTPRoute` on the `http` listener uses a `RequestRedirect` filter
+  to send plain HTTP to HTTPS (301).
 
 ```bash
 kubectl get gatewayclass,gateway,httproute -A
@@ -58,10 +61,14 @@ The MetalLB pool has addresses free again (`10.0.0.200-221`), so a Gateway can t
 `../rabbitmq/ingress.yaml`, change the names, namespace, address, hostname and backend, and add the hostname to
 your DNS or hosts file.
 
+## TLS
+
+HTTPS listeners get their certificate from cert-manager through the `homelab-ca` ClusterIssuer, a private CA
+(`../cert-manager/README.md`), so clients must trust that CA. A request for a hostname that no listener has fails
+the TLS handshake ("unrecognized name") instead of returning 404. Certificates last 90 days and renew automatically.
+
 ## Not in use
 
-- **TLS listeners.** Every listener is plain HTTP. cert-manager's Gateway API support is on, so a listener
-  could take a certificate from an issuer, but none does.
 - `../nginx-ingress/` has `Ingress` objects with `ingressClassName: nginx` for `*.local` hosts. The cluster has no
   IngressClass and no Ingress controller, so those files can't work as written. Use Gateway API routes instead.
 
@@ -69,5 +76,5 @@ your DNS or hosts file.
 
 - The control plane and the `rabbitmq-gateway` data plane are running; the GatewayClass is accepted and the
   Gateway is programmed.
-- `http://rabbitmq.home.arpa/` returns 200, and a wrong Host header returns 404.
-- Not checked: TLS listeners, an NGF upgrade, or a data plane with more than one replica.
+- `https://rabbitmq.home.arpa/` returns 200 with a certificate that verifies against the CA, `http://` returns a 301 to it, and the management API answers over HTTPS.
+- Not checked: an NGF upgrade, or a data plane with more than one replica.
