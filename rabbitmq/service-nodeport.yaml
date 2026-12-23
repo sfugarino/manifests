@@ -1,5 +1,5 @@
-# External access. The MetalLB pool (10.0.0.236-254) is full, so use NodePorts.
-# AMQP: <any node IP>:30672   Management UI: http://<any node IP>:31672
+# External AMQP access on any node IP, port 30672.
+# The management UI is served by the gateway in ingress.yaml (http://rabbitmq.home.arpa).
 apiVersion: v1
 kind: Service
 metadata:
@@ -14,7 +14,3 @@ spec:
     port: 5672
     targetPort: 5672
     nodePort: 30672
-  - name: management
-    port: 15672
-    targetPort: 15672
-    nodePort: 31672

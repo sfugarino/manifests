@@ -19,7 +19,7 @@ service, and adds the Prometheus monitors. It is safe to re-run.
 | `install.sh` | Operator, broker, external service, monitors |
 | `rabbitmqcluster.yaml` | The `RabbitmqCluster`: 1 replica, 50Gi Longhorn volume, 1 CPU / 2Gi, plugins `rabbitmq_management`, `rabbitmq_shovel`, `rabbitmq_prometheus` |
 | `ingress.yaml` | Management UI through NGINX Gateway Fabric: an `NginxProxy`, a `Gateway` and an `HTTPRoute` for `rabbitmq.home.arpa`, on LoadBalancer IP `10.0.0.200` |
-| `service-nodeport.yaml` | External access (see below) |
+| `service-nodeport.yaml` | External AMQP on NodePort 30672 |
 | `rabbitmq-servicemonitor.yaml` | Prometheus scrape of the broker (ports 15692, plus per-queue metrics) |
 | `rabbitmq-cluster-operator-podmonitor.yml` | Prometheus scrape of the operator |
 
@@ -29,10 +29,10 @@ service, and adds the Prometheus monitors. It is safe to re-run.
 |---|---|
 | AMQP (in cluster) | `rabbitmqcluster.rabbitmq-system.svc:5672` |
 | AMQP (LAN) | `<node IP>:30672` |
-| Management UI (LAN) | `http://rabbitmq.home.arpa` (needs a DNS or hosts entry for `10.0.0.200`), or `http://<node IP>:31672` |
+| Management UI (LAN) | `http://rabbitmq.home.arpa` (needs a DNS or hosts entry for `10.0.0.200`) |
 | Prometheus metrics | pod port `15692` |
 
-Any node IP works for the NodePorts. The UI hostname needs an entry such as
+Any node IP works for the AMQP NodePort. The UI hostname needs an entry such as
 `10.0.0.200 rabbitmq.home.arpa` in your DNS or hosts file; a request with any other Host header gets a 404.
 `10.0.0.200` is in the second MetalLB range (10.0.0.200-221), so the router's DHCP range must exclude it.
 
@@ -58,7 +58,7 @@ Apps in the cluster can read the same secret (`username`, `password`, `host`, `p
 
 - Operator and broker start; the broker is on `turing-two`, version 4.3.4.
 - Through the gateway (`10.0.0.200`, Host `rabbitmq.home.arpa`): the UI page returns 200, another Host returns 404, and the management API answers with the login.
-- Management API answers on `<node>:31672`; AMQP port `30672` is open.
+- AMQP port `30672` is open on the node IPs.
 - Created a queue, published a message, read it back and deleted the queue through the management API.
 - The Prometheus endpoint returns metrics (322 `rabbitmq_*` series).
 - Prometheus targets are `up` for the broker (`serviceMonitor/rabbitmq-system/rabbitmq`) and the operator (`podMonitor/.../rabbitmq-cluster-operator`).
