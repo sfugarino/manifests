@@ -1,0 +1,73 @@
+# Keycloak
+
+Keycloak 26.5.1 with a PostgreSQL 17 database, namespace `keycloak`. Two Keycloak replicas run as a
+StatefulSet and form an Infinispan cluster (JGroups discovery through the headless Service).
+
+## Install
+
+```bash
+./create-credentials.sh        # once: creates the keycloak-credentials Secret with random passwords
+kubectl apply -f pg-pvc-lh.yaml
+kubectl apply -f keycloak.yaml
+```
+
+`create-credentials.sh` makes the namespace if needed and does nothing if the Secret already exists.
+No password is stored in the repo.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `keycloak.yaml` | The Keycloak Services (`keycloak` LoadBalancer, `keycloak-discovery` headless), the 2-replica StatefulSet, a PodDisruptionBudget, and the Postgres Deployment and Service |
+| `pg-pvc-lh.yaml` | Postgres data volume `pg-pvc-lh`: Longhorn, RWO, 30Gi |
+| `create-credentials.sh` | Creates the `keycloak-credentials` Secret (`admin-password`, `db-password`) |
+| `keycloak-service.yaml` | **Older.** A plain LoadBalancer Service without the pinned address or the management port. `keycloak.yaml` defines the same Service, so don't apply this one. |
+| `keycloak-values.yaml` | **Older.** Helm-chart style values (Longhorn volumes for a bundled Postgres). No Helm release exists and nothing uses it. |
+
+## Access
+
+| What | Address |
+|---|---|
+| Keycloak (HTTP) | `http://10.0.0.236:8080` |
+| Health / management | `http://10.0.0.236:9000/health/ready` |
+| In cluster | `keycloak.keycloak.svc:8080` |
+
+The address is pinned with the `metallb.io/loadBalancerIPs` annotation (see `../metallb/README.md`).
+TLS is off and the hostname is not strict (`KC_HOSTNAME_STRICT=false`), so this is for the LAN only.
+
+Admin login: user `admin`, password from the Secret. It is only used when the admin is first created.
+
+```bash
+kubectl -n keycloak get secret keycloak-credentials -o jsonpath='{.data.admin-password}' | base64 -d; echo
+```
+
+## How it is deployed
+
+- **Placement:** both Keycloak pods and Postgres run only on nodes labelled `homelab/stateful=true`. A required
+  anti-affinity keeps the two Keycloak replicas on different nodes. Today they are on `radxa-dragon-q6a` and
+  `turing-four`, and Postgres is on `turing-two`.
+- **Availability:** the PodDisruptionBudget keeps at least one Keycloak pod up during a node drain.
+  Postgres is a single replica with the `Recreate` strategy, so a move costs about a minute of downtime.
+- **Database:** Postgres on the Longhorn volume `pg-pvc-lh`, which follows the pod between nodes. Keycloak
+  reaches it at `postgres:5432`, database and user `keycloak`.
+- **Resources:** each Keycloak pod requests 500m CPU and 1700Mi memory, and is limited to 2 CPUs and 2000Mi.
+
+The `homelab/stateful` label is set on the nodes by hand and isn't in git: re-apply it with
+`kubectl label node <name> homelab/stateful=true` if a node rejoins.
+
+## Gotchas
+
+- **Rollouts can stall.** The StatefulSet rolls one pod at a time, and won't continue while a pod is unready.
+  A pod whose Infinispan cluster health check stays DOWN after its peer restarted blocks it; deleting that pod fixes it.
+- **Rotating passwords** isn't just editing the Secret. Postgres and Keycloak only read the passwords on first
+  start, so also change the database role's password and the admin user's password (see the note in
+  `create-credentials.sh`).
+- **No backups.** The Longhorn backup target here has no URL and isn't available, and there are no recurring
+  backup jobs. Losing the volume loses all realms and users.
+
+## Checked (2026-12-23)
+
+- Both Keycloak pods and Postgres are running, and `StatefulSet` is 2/2.
+- `http://10.0.0.236:9000/health/ready` reports `UP`, including the cluster health check.
+- `http://10.0.0.236:8080/` answers with a redirect to the admin console.
+- Not checked: logins, realm contents, or a node-drain test (the drain tests were run on 2026-12-18).
