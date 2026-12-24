@@ -5,12 +5,8 @@ longhornDriver:
   # Matches the live Deployment (pinned by hand to turing-two).
   nodeSelector:
     kubernetes.io/hostname: turing-two
-service:
-  ui:
-    type: LoadBalancer
-    annotations:
-      # Pinned to its existing address: the router's DHCP range still overlaps the MetalLB pool
-      metallb.io/loadBalancerIPs: 10.0.0.240
+# The UI Service is left as the chart's ClusterIP. LAN access (10.0.0.240) is a separate Service plus a
+# NetworkPolicy in ui-lan.yaml, because the chart can't set externalTrafficPolicy.
 defaultSettings:
   # When a node goes down, force-delete its StatefulSet/Deployment pods so they
   # can restart elsewhere and reattach their volumes (default "do-nothing"

@@ -51,7 +51,7 @@ address would be unreachable. Pin Services away from it. `10.0.0.255` is the bro
 | `10.0.0.236` | `keycloak/keycloak` |
 | `10.0.0.238` | `tensorfold/tensorfold-engine` |
 | `10.0.0.239` | `open-webui/open-webui-tcp` |
-| `10.0.0.240` | `longhorn-system/longhorn-frontend` |
+| `10.0.0.240` | `longhorn-system/longhorn-ui-lan` |
 | `10.0.0.241` | `vault/vault-ui` |
 | `10.0.0.242` | `tensorfold/tensorfold-web` |
 | `10.0.0.243` | `mssql/mssql` |

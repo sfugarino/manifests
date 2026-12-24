@@ -13,20 +13,21 @@ helm install longhorn longhorn/longhorn --version 1.11.2 -n longhorn-system --cr
 Nodes need `open-iscsi`. `turing-six` (Jetson) has no iSCSI modules, so volumes can't attach there; apps on that
 node use `local-path` instead.
 
-> **`values.yaml` now matches the live cluster** (checked 2026-12-23 by rendering the chart with it and running
-> `kubectl diff`). `helm get values longhorn` still shows no user values, because the release was installed
-> without them and has never been upgraded (revision 1). The UI LoadBalancer at `10.0.0.240` and the
-> `longhorn-driver-deployer` pin to `turing-two` were hand-made on the live objects, so a `helm upgrade` without
-> `-f values.yaml` would revert both (the UI would go offline). Always upgrade with it:
+> **`values.yaml` matches the live cluster** (checked 2026-12-23 by rendering the chart with it and running
+> `kubectl diff`). `helm get values longhorn` shows no user values, because the release was installed without
+> them and has never been upgraded (revision 1). One hand-made change remains: the `longhorn-driver-deployer`
+> pin to `turing-two`, which `values.yaml` now carries. Always upgrade with it:
 > `helm upgrade longhorn longhorn/longhorn --version <ver> -n longhorn-system -f values.yaml`.
 > The old `global.nodeSelector` (`differentpla.net/longhorn-storage-node`, 4 of 11 nodes) was removed from the
-> file: the manager runs on all 11 nodes. After any upgrade, check that `http://10.0.0.240` still answers.
+> file: the manager runs on all 11 nodes. The UI's LAN address is **not** in Helm (see `ui-lan.yaml`), so an
+> upgrade leaves it alone. After any upgrade, check that `http://10.0.0.240` still answers.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `values.yaml` | Helm values matching the live cluster: UI LoadBalancer pinned to `10.0.0.240`, driver-deployer pin, `nodeDownPodDeletionPolicy` |
+| `values.yaml` | Helm values matching the live cluster: driver-deployer pin, `nodeDownPodDeletionPolicy` |
+| `ui-lan.yaml` | LAN access to the UI: a LoadBalancer Service `longhorn-ui-lan` at `10.0.0.240` (`externalTrafficPolicy: Local`) and a NetworkPolicy that allows only the workstation `10.0.0.226`. Applied with `kubectl`, not Helm. |
 | `default-values.yaml` | The chart's default values, for reference |
 | `longhorn-values.yaml` | An older full copy of the chart values, with mixed image tags (`v1.4.0`, `v1.11.0`). Not what is installed. |
 | `restricted_sc.yaml` | A `restricted-sc` StorageClass (3 replicas, node selector `storage`). **Not applied**; it doesn't exist in the cluster. |
@@ -37,7 +38,7 @@ node use `local-path` instead.
 
 | Item | Value |
 |---|---|
-| UI | `http://10.0.0.240` (Service `longhorn-frontend`, pinned by annotation). There is no login, so anyone on the LAN can use it. |
+| UI | `http://10.0.0.240` (Service `longhorn-ui-lan`). There is no login, so a NetworkPolicy lets only the workstation `10.0.0.226` in (2026-12-23). To allow another device, add its address to `ui-lan.yaml` and apply it. The chart's own `longhorn-frontend` Service is a ClusterIP. |
 | Nodes | 11, all ready and schedulable |
 | StorageClasses | `longhorn` (default), `longhorn-static`; `local-path` is the other class in the cluster |
 | Replicas | The `longhorn` StorageClass asks for **3 replicas**. The global `default-replica-count` setting is 2, but the class overrides it. |
