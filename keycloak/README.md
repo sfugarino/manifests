@@ -92,6 +92,11 @@ address was used to ask for it (the hostname is not strict).
 was taken on 2026-12-23 (`pg_dump` run inside the `postgres` pod, saved on the workstation). Take another after changing realms.
 
 ## Gotchas
+- **A browser must trust `homelab-ca` for the RabbitMQ sign-in.** RabbitMQ's page fetches Keycloak's discovery document in the background from
+  `https://10.0.0.236:8443`, and a browser that doesn't trust the CA refuses that silently ("OpenId Discovery endpoint ... not reachable"), even if you
+  clicked through the warning on `rabbitmq.home.arpa`. Each browser has its own store: Firefox (per profile), Chromium (`~/.pki/nssdb`), and
+  **snap Chromium has a separate one** (`~/snap/chromium/current/.pki/nssdb`; the new revision's folder changes after a snap update, so redo it).
+  Add with `certutil -A -d sql:<store> -n homelab-ca -t "C,," -i ca.crt`, then restart the browser.
 
 - **Rollouts can stall.** The StatefulSet rolls one pod at a time, and won't continue while a pod is unready.
   A pod whose Infinispan cluster health check stays DOWN after its peer restarted blocks it; deleting that pod fixes it.
