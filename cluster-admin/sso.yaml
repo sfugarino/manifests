@@ -1,0 +1,87 @@
+# Sign-in for the console: an oauth2-proxy takes the LAN address (http://10.0.0.205) and forwards to the ClusterIP Service.
+# Same pattern as ../opensearch-dashboards/sso.yaml.
+# - Keycloak realm "homelab", client "cluster-admin" (see ../keycloak/README.md); redirect URI http://10.0.0.205/oauth2/callback
+# - Secret oauth2-proxy (client-secret, cookie-secret) in namespace cluster-admin is created by hand, not in git.
+# - Only the emails in the ConfigMap get in. The proxy passes the user's email on as X-Forwarded-Email for the audit log.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oauth2-proxy-allowed-emails
+  namespace: cluster-admin
+data:
+  allowed-emails.txt: |
+    admin@localhost
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy
+  namespace: cluster-admin
+  labels: { app: oauth2-proxy }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: oauth2-proxy }
+  template:
+    metadata:
+      labels: { app: oauth2-proxy }
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - { key: kubernetes.io/hostname, operator: NotIn, values: [latte-panda] }
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+        args:
+        - --http-address=0.0.0.0:4180
+        - --provider=keycloak-oidc
+        - --oidc-issuer-url=http://10.0.0.236:8080/realms/homelab
+        - --client-id=cluster-admin
+        - --code-challenge-method=S256
+        - --redirect-url=http://10.0.0.205/oauth2/callback
+        - --upstream=http://cluster-admin.cluster-admin.svc:80
+        - --scope=openid email profile
+        - --email-domain=*
+        - --authenticated-emails-file=/etc/oauth2-proxy/allowed-emails.txt
+        - --cookie-name=_oauth2_cluster_admin
+        - --cookie-secure=false          # the LAN uses plain HTTP
+        - --cookie-expire=8h
+        - --skip-provider-button=true
+        - --pass-user-headers=true       # X-Forwarded-Email / -User, used by the audit log
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy, key: client-secret } }
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy, key: cookie-secret } }
+        ports:
+        - { name: http, containerPort: 4180 }
+        readinessProbe:
+          httpGet: { path: /ping, port: http }
+        livenessProbe:
+          httpGet: { path: /ping, port: http }
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        volumeMounts:
+        - { name: allowed, mountPath: /etc/oauth2-proxy }
+      volumes:
+      - name: allowed
+        configMap:
+          name: oauth2-proxy-allowed-emails
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cluster-admin-portal
+  namespace: cluster-admin
+  annotations:
+    metallb.io/loadBalancerIPs: 10.0.0.205
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector: { app: oauth2-proxy }
+  ports:
+  - { name: http, port: 80, targetPort: http }

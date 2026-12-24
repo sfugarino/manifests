@@ -1,0 +1,174 @@
+# Cluster Admin console (Angular UI + Node API + kubectl). Namespace, RBAC, Deployment and Service.
+# Image: build and push with ./build.sh, then set the tag below (or `kubectl set image`).
+# Pull secret: ../docker-registry/pull-secret.sh cluster-admin
+# Sign-in: apply sso.yaml, which puts a Keycloak oauth2-proxy at http://10.0.0.205 in front of the ClusterIP Service.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cluster-admin
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cluster-admin
+  namespace: cluster-admin
+automountServiceAccountToken: true
+---
+# READ: the built-in `view` role (namespaced resources; it does NOT include Secrets) plus a few cluster-scoped objects.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cluster-admin-console-view
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view }
+subjects:
+- { kind: ServiceAccount, name: cluster-admin, namespace: cluster-admin }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-admin-console-reader
+rules:
+- apiGroups: [""]
+  resources: [nodes, persistentvolumes]
+  verbs: [get, list, watch]
+- apiGroups: [storage.k8s.io]
+  resources: [storageclasses, csinodes, volumeattachments]
+  verbs: [get, list, watch]
+- apiGroups: [apiextensions.k8s.io]
+  resources: [customresourcedefinitions]
+  verbs: [get, list]
+- apiGroups: [metrics.k8s.io]
+  resources: [nodes, pods]
+  verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cluster-admin-console-reader
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin-console-reader }
+subjects:
+- { kind: ServiceAccount, name: cluster-admin, namespace: cluster-admin }
+---
+# WRITE: only what the UI buttons and everyday kubectl need. No Secrets, no RBAC objects, no namespaces, no `apply` of new kinds.
+# Remove this binding (and set ADMIN_MODE=readonly) for a view-only console.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-admin-console-writer
+rules:
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [delete]
+- apiGroups: [""]
+  resources: [pods/eviction]
+  verbs: [create]
+- apiGroups: [""]
+  resources: [pods/exec]
+  verbs: [create]
+- apiGroups: [""]
+  resources: [nodes]
+  verbs: [patch]                # cordon / uncordon / taint / label
+- apiGroups: [apps]
+  resources: [deployments, statefulsets, daemonsets]
+  verbs: [patch, update]        # rollout restart, image changes
+- apiGroups: [apps]
+  resources: [deployments/scale, statefulsets/scale]
+  verbs: [get, patch, update]
+- apiGroups: [batch]
+  resources: [jobs]
+  verbs: [create, delete]
+- apiGroups: [batch]
+  resources: [cronjobs]
+  verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cluster-admin-console-writer
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin-console-writer }
+subjects:
+- { kind: ServiceAccount, name: cluster-admin, namespace: cluster-admin }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cluster-admin
+  namespace: cluster-admin
+  labels: { app: cluster-admin }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: cluster-admin }
+  template:
+    metadata:
+      labels: { app: cluster-admin }
+    spec:
+      serviceAccountName: cluster-admin
+      imagePullSecrets:
+      - name: docker-registry-pull
+      nodeSelector:
+        kubernetes.io/arch: arm64          # the image is built for arm64 only (see build.sh)
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - { key: kubernetes.io/hostname, operator: NotIn, values: [latte-panda, turing-six] }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+      - name: cluster-admin
+        image: localhost:30500/cluster-admin:20261224-d32f506    # build.sh prints the tag
+        imagePullPolicy: IfNotPresent
+        ports:
+        - { name: http, containerPort: 8080 }
+        env:
+        - { name: ADMIN_MODE, value: readwrite }       # readonly | readwrite
+        - { name: KUBECTL_TIMEOUT_MS, value: "60000" }
+        readinessProbe:
+          httpGet: { path: /healthz, port: http }
+        livenessProbe:
+          httpGet: { path: /healthz, port: http }
+          initialDelaySeconds: 10
+        resources:
+          requests: { cpu: 20m, memory: 96Mi }
+          limits: { memory: 512Mi }
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: { drop: [ALL] }
+        volumeMounts:
+        - { name: tmp, mountPath: /tmp }               # kubectl's discovery cache
+      volumes:
+      - name: tmp
+        emptyDir: { sizeLimit: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cluster-admin
+  namespace: cluster-admin
+spec:
+  selector: { app: cluster-admin }
+  ports:
+  - { name: http, port: 80, targetPort: http }
+---
+# Only the sign-in proxy (sso.yaml) may reach the app. Note: policies are not enforced on turing-six; this Deployment avoids it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cluster-admin-ingress
+  namespace: cluster-admin
+spec:
+  podSelector:
+    matchLabels: { app: cluster-admin }
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels: { app: oauth2-proxy }
+    ports:
+    - { port: 8080, protocol: TCP }

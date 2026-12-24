@@ -59,6 +59,7 @@ Every directory has a `README.md`.
 | [`openrag/`](openrag/), [`opensearch/`](opensearch/), [`docling/`](docling/) | OpenRAG (agentic RAG on Langflow) with its own OpenSearch and Docling Serve, using Ollama for models, behind Keycloak sign-in |
 | [`opensearch-dashboards/`](opensearch-dashboards/) | OpenSearch's web UI, behind Keycloak sign-in |
 | [`redis/`](redis/) | Password-protected Redis, plus a RedisInsight portal behind Keycloak sign-in |
+| [`cluster-admin/`](cluster-admin/) | Angular web console: cluster health, pods, logs, actions and a kubectl prompt |
 | [`docker-registry/`](docker-registry/) | Private container registry |
 | [`jupyter/`](jupyter/) | JupyterHub with CPU and Jetson GPU profiles |
 | [`tensorfold/`](tensorfold/) | LLM engine and model switcher |
