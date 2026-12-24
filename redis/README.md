@@ -1,48 +1,40 @@
-# Redis (not deployed)
+# Redis
 
-A single Redis server on a Longhorn volume, exposed with a LoadBalancer. **Nothing is running.** As of
-2026-12-23 there is no `redis` namespace, no Redis pod, Service or PVC, and no node carries the label the pod needs.
-Nothing else in this repo refers to this Redis (`argocd` has its own internal `argocd-redis`).
+A single password-protected Redis server on a Longhorn volume, plus **Redis portal**: RedisInsight (a web UI)
+behind Keycloak sign-in. Deployed 2026-12-24.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `redis-pvc.yaml` | PVC `redis-longhorn-pvc` in namespace `redis`: Longhorn, ReadWriteOnce, 40Gi |
-| `redis.yaml` | Service `redis-server` (LoadBalancer, port 6379) and a one-replica StatefulSet running image `redis` |
+| `create-credentials.sh` | Creates namespace `redis` and Secret `redis-credentials` (random password, not in git) |
+| `redis-pvc.yaml` | PVC `redis-longhorn-pvc`: Longhorn, 5Gi |
+| `redis.yaml` | Headless Service `redis-server` and a one-replica StatefulSet (`mirror.gcr.io/redis:7.4`) |
+| `portal.yaml` | RedisInsight, oauth2-proxy and the `redis-portal` LoadBalancer at `10.0.0.202` |
 
 ## Deploy
 
 ```bash
-kubectl create namespace redis
-kubectl label node <node> redis=true           # the pod only schedules on a node with this label
-kubectl apply -f redis-pvc.yaml -f redis.yaml
+./create-credentials.sh
+kubectl apply -f redis-pvc.yaml -f redis.yaml -f portal.yaml
 ```
 
-The files don't create the namespace. `redis=true` is a hand-set label, and no node has it now.
+The portal also needs a Keycloak client `redis-portal` (redirect `http://10.0.0.202/oauth2/callback`, PKCE S256) and
+a Secret `oauth2-proxy` (`client-secret`, `cookie-secret`) in namespace `redis`, both created by hand. See
+`../keycloak/README.md` and `../tensorfold/sso.yaml`, which uses the same pattern.
 
-## Problems to fix first
+## How it works
 
-- **No password.** The server runs with no config, so it has no authentication. Behind a LoadBalancer that is
-  reachable by anything on the LAN, and the image's default protected mode would refuse remote clients anyway.
-  Don't "fix" that by turning protected mode off without also setting a password
-  (`--requirepass` from a Secret, as in `../keycloak/create-credentials.sh`), and prefer a ClusterIP Service if
-  only in-cluster apps connect.
-- **Unpinned image.** `image: redis` is `latest`; pin a version (and use a registry that works from every node,
-  such as `mirror.gcr.io/redis:<version>` as the Postgres manifest does).
-- **No resource limits.** Redis can grow until the node's memory is exhausted. Set `maxmemory` and a memory limit.
-- **Persistence is the image's default snapshotting only.** There is no `--appendonly yes`, so a crash can lose
-  recent writes.
-- **`serviceName: "redis"`** names a headless Service that doesn't exist. It's harmless for one replica; either
-  create it or point it at an existing Service.
-- **A LoadBalancer takes an address from the MetalLB pool** (see `../metallb/README.md`). The pool has room now,
-  but pin an address if you want a stable one.
-- **Placement.** It uses a `redis=true` label instead of the `homelab/stateful=true` group the other stateful apps
-  use. With a Longhorn volume it could use that group and move with the volume if a node fails.
-- **Backups.** Longhorn has no backup target (see `../longhorn/README.md`).
+- **Redis**: ClusterIP-only (headless), so only in-cluster apps reach it, at `redis-server.redis.svc:6379` with the
+  password from `redis-credentials`. Append-only persistence, `maxmemory 400mb` with `noeviction`, 512Mi limit.
+  Placed on a `homelab/stateful=true` node (the Longhorn volume follows it).
+- **Portal**: `http://10.0.0.202` redirects to Keycloak. Only emails in ConfigMap `oauth2-proxy-allowed-emails` get in.
+  RedisInsight's own Service is ClusterIP. Telemetry is off. Its settings live on a 1Gi Longhorn volume.
+- First visit: *Add Redis database* with host `redis-server`, port `6379`, and the password:
+  `kubectl -n redis get secret redis-credentials -o jsonpath='{.data.password}' | base64 -d`
 
-## Checked (2026-12-23)
+## Known gaps
 
-- The `redis` namespace doesn't exist, and no Redis workload or volume is in the cluster.
-- No node has `redis=true`.
-- Not checked: these manifests against the current cluster. They date from April 2026 and haven't been applied recently.
+- No backups: Longhorn has no backup target (see `../longhorn/README.md`). Redis data and the Keycloak client are manual only.
+- HTTP only on the LAN, like the other UIs. Keycloak is a single sign-in point for the portal (no fallback login).
+- Not reachable from outside the cluster except through the portal; change `redis-server` to a LoadBalancer only if a LAN client needs it.

@@ -1,13 +1,15 @@
+# ClusterIP only: in-cluster apps connect to redis-server.redis.svc:6379 with the password in Secret redis-credentials
+# (create it with ./create-credentials.sh). Change to type: LoadBalancer only if something on the LAN needs it.
 apiVersion: v1
 kind: Service
 metadata:
   name: redis-server
   namespace: redis
 spec:
+  clusterIP: None   # headless, also serves as the StatefulSet's governing Service
   ports:
     - port: 6379
       targetPort: 6379
-  type: LoadBalancer
   selector:
     app: redis-server
 ---
@@ -17,7 +19,7 @@ metadata:
   name: redis-server
   namespace: redis
 spec:
-  serviceName: "redis"
+  serviceName: redis-server
   replicas: 1
   selector:
     matchLabels:
@@ -28,17 +30,36 @@ spec:
         app: redis-server
     spec:
       nodeSelector:
-        redis: "true"
+        homelab/stateful: "true"
       containers:
         - name: redis-server
-          image: redis
+          image: mirror.gcr.io/redis:7.4
+          command: ["sh", "-c"]
+          args:
+            - exec redis-server --requirepass "$REDIS_PASSWORD" --appendonly yes --maxmemory 400mb --maxmemory-policy noeviction
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: redis-credentials, key: password}
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef: {name: redis-credentials, key: password}
           ports:
             - containerPort: 6379
+          readinessProbe:
+            exec: {command: ["redis-cli", "ping"]}
+            periodSeconds: 10
+          livenessProbe:
+            exec: {command: ["redis-cli", "ping"]}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
           volumeMounts:
             - name: redis-data
               mountPath: /data
       volumes:
         - name: redis-data
           persistentVolumeClaim:
-             claimName: redis-longhorn-pvc
-
+            claimName: redis-longhorn-pvc

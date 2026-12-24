@@ -1,0 +1,163 @@
+# Redis portal: RedisInsight (web UI for the Redis in redis.yaml) behind Keycloak sign-in at http://10.0.0.202.
+# RedisInsight can't sign in with OIDC, so oauth2-proxy sits in front, the same pattern as ../tensorfold/sso.yaml.
+# - Keycloak realm "homelab", client "redis-portal" (see ../keycloak/README.md).
+# - Secret oauth2-proxy (client-secret, cookie-secret) is created by hand, not in git.
+# - Only the emails in the ConfigMap get in. RedisInsight's own Service is ClusterIP, so the proxy is the only way in.
+# - First visit: add a database in RedisInsight: host redis-server, port 6379, password from Secret redis-credentials.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oauth2-proxy-allowed-emails
+  namespace: redis
+data:
+  allowed-emails.txt: |
+    admin@localhost
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redisinsight-data
+  namespace: redis
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redisinsight
+  namespace: redis
+  labels:
+    app: redisinsight
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # RWO volume
+  selector:
+    matchLabels:
+      app: redisinsight
+  template:
+    metadata:
+      labels:
+        app: redisinsight
+    spec:
+      securityContext:
+        fsGroup: 1000
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - { key: kubernetes.io/hostname, operator: NotIn, values: [latte-panda] }  # unreliable DNS and image pulls
+      containers:
+      - name: redisinsight
+        image: mirror.gcr.io/redis/redisinsight:2.70
+        ports:
+        - { name: http, containerPort: 5540 }
+        env:
+        - { name: RI_ANALYTICS_DISABLED, value: "true" }  # no telemetry
+        readinessProbe:
+          httpGet: { path: /api/health/, port: http }
+          initialDelaySeconds: 10
+        resources:
+          requests: { cpu: 50m, memory: 128Mi }
+          limits: { memory: 512Mi }
+        volumeMounts:
+        - { name: data, mountPath: /data }
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: redisinsight-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redisinsight
+  namespace: redis
+spec:
+  selector:
+    app: redisinsight
+  ports:
+  - { name: http, port: 5540, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy
+  namespace: redis
+  labels:
+    app: oauth2-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - { key: kubernetes.io/hostname, operator: NotIn, values: [latte-panda] }
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+        args:
+        - --http-address=0.0.0.0:4180
+        - --provider=keycloak-oidc
+        - --oidc-issuer-url=http://10.0.0.236:8080/realms/homelab
+        - --client-id=redis-portal
+        - --code-challenge-method=S256
+        - --redirect-url=http://10.0.0.202/oauth2/callback
+        - --upstream=http://redisinsight.redis.svc:5540
+        - --scope=openid email profile
+        - --email-domain=*
+        - --authenticated-emails-file=/etc/oauth2-proxy/allowed-emails.txt
+        - --cookie-name=_oauth2_redis_portal
+        - --cookie-secure=false          # the LAN uses plain HTTP
+        - --cookie-expire=12h
+        - --skip-provider-button=true
+        - --pass-user-headers=false
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy, key: client-secret } }
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy, key: cookie-secret } }
+        ports:
+        - { name: http, containerPort: 4180 }
+        readinessProbe:
+          httpGet: { path: /ping, port: http }
+        livenessProbe:
+          httpGet: { path: /ping, port: http }
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        volumeMounts:
+        - { name: allowed, mountPath: /etc/oauth2-proxy }
+      volumes:
+      - name: allowed
+        configMap:
+          name: oauth2-proxy-allowed-emails
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-portal
+  namespace: redis
+  annotations:
+    metallb.io/loadBalancerIPs: 10.0.0.202
+spec:
+  type: LoadBalancer
+  selector:
+    app: oauth2-proxy
+  ports:
+  - name: http
+    port: 80
+    targetPort: http

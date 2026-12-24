@@ -48,11 +48,12 @@ Every directory has a `README.md`.
 
 | Directory | What |
 |---|---|
-| [`keycloak/`](keycloak/) | Identity provider with PostgreSQL |
+| [`keycloak/`](keycloak/) | Identity provider with PostgreSQL; the app UIs sign in through it |
 | [`vault/`](vault/) | Vault, standalone with file storage |
 | [`minio/`](minio/) | S3-compatible object storage |
 | [`mssql/`](mssql/) | SQL Server (Azure SQL Edge) on ARM |
 | [`rabbitmq/`](rabbitmq/) | RabbitMQ through the cluster operator |
+| [`redis/`](redis/) | Password-protected Redis, plus a RedisInsight portal behind Keycloak sign-in |
 | [`docker-registry/`](docker-registry/) | Private container registry |
 | [`jupyter/`](jupyter/) | JupyterHub with CPU and Jetson GPU profiles |
 | [`tensorfold/`](tensorfold/) | LLM engine and model switcher |
@@ -70,14 +71,14 @@ Every directory has a `README.md`.
 | [`loki/`](loki/) | Log storage and collection (Loki and Alloy) |
 | [`opensearch/`](opensearch/), [`opensearch-dashboards/`](opensearch-dashboards/), [`openrag/`](openrag/), [`docling/`](docling/), [`langflow/`](langflow/) | The search and RAG stack, and Langflow |
 | [`vllm/`](vllm/), [`llama-cpp/`](llama-cpp/), [`onyx/`](onyx/) | Other LLM serving and search options |
-| [`redis/`](redis/), [`mysql/`](mysql/), [`mongodb/`](mongodb/) | Databases |
+| [`mysql/`](mysql/), [`mongodb/`](mongodb/) | Databases |
 | [`traefik/`](traefik/), [`homepage/`](homepage/) | Traefik as a Gateway API controller, and a start page |
 
 ## Secrets
 
 No secrets are committed. Passwords and keys are created at install time:
 
-- `create-credentials.sh` scripts (Keycloak, MinIO, the registry) generate random passwords into Kubernetes Secrets.
+- `create-credentials.sh` scripts (Keycloak, MinIO, Redis, the registry) generate random passwords into Kubernetes Secrets.
 - Files that need a secret ship as `*.example.yaml`. Copy one, fill it in, and keep the copy out of git (the
   root `.gitignore` already covers the usual names, plus `*.key`, `*.pfx` and `htpasswd`).
 - Don't put real addresses or passwords in a pull request or an issue.

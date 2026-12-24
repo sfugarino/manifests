@@ -78,6 +78,7 @@ Clients in `homelab`:
 | `vault` | Vault UI at `http://10.0.0.241:8200` | Confidential, redirects `.../ui/vault/auth/oidc/oidc/callback` and `http://localhost:8250/oidc/callback`. Secret kept only inside Vault's `auth/oidc/config`. |
 
 | `rabbitmq-management` | RabbitMQ management UI at `https://rabbitmq.home.arpa` | Public client, redirect `https://rabbitmq.home.arpa/js/oidc-oauth/login-callback.html`. Uses Keycloak's **HTTPS** address, because RabbitMQ's OAuth 2 plugin refuses a plain-HTTP issuer. Permissions come from the realm role `rabbitmq-admin` (held by `sam`) through four client scopes, `rabbitmq.tag:administrator` and `rabbitmq.read/write/configure:*/*`, which are only issued to users with that role. |
+| `redis-portal` | oauth2-proxy in front of RedisInsight, `http://10.0.0.202` | Confidential, PKCE, redirect `http://10.0.0.202/oauth2/callback`. Secret `oauth2-proxy` in the `redis` namespace. |
 
 Keycloak serves **both** `http://10.0.0.236:8080` and `https://10.0.0.236:8443`. Every client but RabbitMQ uses HTTP. The issuer in a token is the address it was requested on, so a client must use the same address for its whole login, and a token from one address isn't valid for a client configured for the other. The management port 9000 stays plain HTTP (`KC_HTTP_MANAGEMENT_SCHEME=http`); without that setting, adding a certificate moves it to HTTPS and the health probes fail.
 
