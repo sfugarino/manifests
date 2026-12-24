@@ -50,7 +50,7 @@ podSecurityContext:
 langflow:
   global:
     image:
-      tag: "latest"
+      tag: "1.14.1"
   backend:
     replicaCount: 1
     service:
@@ -61,7 +61,7 @@ langflow:
     image:
       repository: langflowai/langflow
       imagePullPolicy: IfNotPresent
-      tag: latest
+      tag: "1.14.1"
     command:
       - python
       - -m
@@ -73,14 +73,16 @@ langflow:
       requests:
         cpu: 0.5
         memory: 1Gi
+      limits:
+        memory: 3Gi
       # limits:
       #   cpu: 0.5
       #   memory: 1Gi
-    probe:
-      failureThreshold: 3
+    probe:                    # Langflow needs about a minute to start on these boards; the chart has no startupProbe
+      failureThreshold: 6
       periodSeconds: 10
       timeoutSeconds: 5
-      initialDelaySeconds: 5
+      initialDelaySeconds: 120
     env:
       - name: LANGFLOW_PORT
         value: "7860"
@@ -88,8 +90,14 @@ langflow:
         value: "/app/db/alembic.log"
       - name: LANGFLOW_UPDATE_STARTER_PROJECTS
         value: "false"
-    nodeSelector: 
-      kubernetes.io/hostname: turing-seven
+      - name: LANGFLOW_CONFIG_DIR       # the root filesystem is read-only; keep settings on the data volume
+        value: /app/data
+      - name: LANGFLOW_DO_NOT_TRACK
+        value: "true"
+      - name: LANGFLOW_AUTO_LOGIN        # Keycloak (oauth2-proxy in sso.yaml) is the only login
+        value: "true"
+    nodeSelector:
+      homelab/stateful: "true"   # Longhorn volumes, so any of these nodes works and the pod can move
     tolerations: []
     affinity: {}
     podAnnotations:
@@ -132,16 +140,16 @@ langflow:
             key: password
             name: postgres-secret
       database:
-        value: "langflow-db"
-      host: 
-        value: "postgres.keycloak.svc.cluster.local"
+        value: "langflow"
+      host:
+        value: "postgres.langflow.svc.cluster.local"   # postgres.yaml in this directory
 
     volumes:
       - name: flows
         persistentVolumeClaim:
           claimName: flows-pvc
       - name: tmp
-        persistentVolumeClaim:
+        emptyDir: {}
       - name: data
         persistentVolumeClaim:
           claimName: data-pvc
@@ -209,15 +217,17 @@ langflow:
     enabled: true
     replicaCount: 1
     service:
-      type: LoadBalancer
+      type: ClusterIP   # reached through the oauth2-proxy in sso.yaml, which holds the LAN address
       port: 8080
     image:
       repository: langflowai/langflow-frontend
       imagePullPolicy: IfNotPresent
-      tag: latest
+      tag: "1.14.1"
     resources:
       requests:
         cpu: 0.3
+        memory: 512Mi
+      limits:
         memory: 512Mi
       # limits:
       #   cpu: 0.3
@@ -227,8 +237,8 @@ langflow:
       periodSeconds: 10
       timeoutSeconds: 5
       initialDelaySeconds: 5
-    nodeSelector: 
-      kubernetes.io/hostname: turing-seven
+    nodeSelector:
+      homelab/stateful: "true"   # Longhorn volumes, so any of these nodes works and the pod can move
 
     tolerations: []
 

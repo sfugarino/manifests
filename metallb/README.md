@@ -49,6 +49,7 @@ address would be unreachable. Pin Services away from it. `10.0.0.255` is the bro
 | `10.0.0.200` | `rabbitmq-system/rabbitmq-gateway-nginx` |
 | `10.0.0.201` | `ntfy/ntfy` |
 | `10.0.0.202` | `redis/redis-portal` |
+| `10.0.0.203` | `langflow/langflow` |
 | `10.0.0.236` | `keycloak/keycloak` |
 | `10.0.0.238` | `tensorfold/tensorfold-engine` |
 | `10.0.0.239` | `open-webui/open-webui-tcp` |
