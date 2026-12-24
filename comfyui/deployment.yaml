@@ -118,6 +118,13 @@ metadata:
     metallb.io/loadBalancerIPs: 10.0.0.252
 spec:
   type: LoadBalancer
+  # The NetworkPolicy in networkpolicy.yaml is NOT enforced for pods on turing-six (its Jetson kernel has no
+  # xt_physdev module, which kube-router needs), so the LAN is restricted here instead: kube-proxy drops
+  # anything but the workstation, and with no NodePort there is no other way in from the LAN.
+  externalTrafficPolicy: Local
+  allocateLoadBalancerNodePorts: false
+  loadBalancerSourceRanges:
+    - 10.0.0.226/32
   selector:
     app: comfyui
   ports:

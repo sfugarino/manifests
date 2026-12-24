@@ -23,7 +23,11 @@ ComfyUI and PyTorch into the volume, as the TensorFold setup does.
 ## Access
 
 - **Web UI and API on the LAN:** `http://10.0.0.252:8188` (pinned with `metallb.io/loadBalancerIPs`).
-  ComfyUI has no login: anyone on the LAN can use it.
+  ComfyUI has no login, so the Service only accepts the workstation `10.0.0.226` (`loadBalancerSourceRanges`, enforced by
+  kube-proxy; no NodePort; `externalTrafficPolicy: Local`). Add other LAN devices to that list. Open WebUI reaches it
+  in-cluster. `networkpolicy.yaml` limits in-cluster access too, **but it isn't enforced while ComfyUI runs on
+  `turing-six`**: that Jetson's kernel has no `xt_physdev` module, so k3s's network-policy rules aren't loaded there. Other
+  pods can still reach ComfyUI directly (checked 2026-12-23).
 - **In cluster:** `http://comfyui.comfyui.svc.cluster.local:8188`
 
 ## Versions

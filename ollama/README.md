@@ -63,7 +63,13 @@ undo patch in the same README restores direct access.
   node, and a lost disk loses the models. They can be pulled again, but `qwen3.8` is 17.7 GB.
 - **Not highly available.** One replica, one node, and `Recreate`: an update means a gap while the model reloads
   (the warm-up can take minutes).
-- **No authentication.** The API is open to the LAN on port 11434.
+- **No authentication.** `networkpolicy.yaml` limits the proxy pods (what `10.0.0.246` points at) to the workstation
+  `10.0.0.226`, Open WebUI, ComfyUI, and Prometheus (metrics port only), and the `ollama` Service has
+  `externalTrafficPolicy: Local` so the policy sees real client addresses (added 2026-12-23; a pod in another namespace
+  and a node were both blocked). The proxy runs on `latte-panda`, where policies are enforced; they are **not** enforced for
+  pods on `turing-six` (the Jetson kernel lacks `xt_physdev`), so the `ollama` backend pod there stays open to other pods.
+  Add other LAN clients to the `ipBlock` list. The repo's `ollama.yaml` Service still selects `name: ollama`, while the live one
+  selects `app: ollama-proxy`: don't apply that file as is.
 - **The image tag is pinned on purpose.** After any version bump, check that the Jetson GPU is still detected
   (`kubectl -n ollama logs deploy/ollama`).
 

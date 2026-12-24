@@ -88,6 +88,8 @@ metadata:
     metallb.io/loadBalancerIPs: 10.0.0.246
 spec:
   type: LoadBalancer
+  # Local keeps the client's real address, which networkpolicy.yaml needs.
+  externalTrafficPolicy: Local
   selector:
     name: ollama
   ports:

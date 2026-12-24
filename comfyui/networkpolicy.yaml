@@ -1,0 +1,28 @@
+# ComfyUI has no login, so only the workstation (10.0.0.226, reserved on the router) and Open WebUI
+# (its image engine) may connect. Add other LAN clients to the ipBlock list.
+# The `comfyui` Service also needs `externalTrafficPolicy: Local`, so the policy sees real client addresses.
+#
+# Apply with: kubectl apply -f networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: comfyui-ingress
+  namespace: comfyui
+spec:
+  podSelector:
+    matchLabels:
+      app: comfyui
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.0.0.226/32
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: open-webui
+          podSelector:
+            matchLabels:
+              app: open-webui
+      ports:
+        - port: 8188
+          protocol: TCP
