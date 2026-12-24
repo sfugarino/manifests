@@ -1,0 +1,177 @@
+# Keycloak sign-in for the two TensorFold browser pages: the model switcher page (10.0.0.254) and TensorFold Web
+# (10.0.0.242:8090). Neither can sign in with OIDC itself, so an oauth2-proxy sits in front of each, takes over the
+# LAN address, and forwards to the page's own (now ClusterIP) Service. Added 2026-12-23.
+#
+# - Keycloak realm "homelab", clients "tensorfold-switcher" and "tensorfold-web" (see ../keycloak/README.md).
+# - Secrets oauth2-proxy-switcher and oauth2-proxy-web (client-secret, cookie-secret) are created by hand, not in git.
+# - Only the accounts in the ConfigMap below get in, even though Keycloak has other users. Add an email to let someone in.
+# - The pages keep their own token login behind this one. The switcher API (10.0.0.253) and the engine API
+#   (10.0.0.238) are untouched: they have their own tokens and keys.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oauth2-proxy-allowed-emails
+  namespace: tensorfold
+data:
+  allowed-emails.txt: |
+    admin@localhost
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-switcher
+  namespace: tensorfold
+  labels:
+    app: oauth2-proxy-switcher
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-switcher
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-switcher
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - { key: kubernetes.io/hostname, operator: NotIn, values: [latte-panda] }  # its DNS and image pulls are unreliable
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+        args:
+        - --http-address=0.0.0.0:4180
+        - --provider=keycloak-oidc
+        - --oidc-issuer-url=http://10.0.0.236:8080/realms/homelab
+        - --client-id=tensorfold-switcher
+        - --code-challenge-method=S256
+        - --redirect-url=http://10.0.0.254/oauth2/callback
+        - --upstream=http://tensorfold-switcher-ui.tensorfold.svc:80
+        - --scope=openid email profile
+        - --email-domain=*
+        - --authenticated-emails-file=/etc/oauth2-proxy/allowed-emails.txt
+        - --cookie-name=_oauth2_tensorfold_switcher
+        - --cookie-secure=false          # the LAN uses plain HTTP
+        - --cookie-expire=12h
+        - --skip-provider-button=true
+        - --pass-user-headers=false
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy-switcher, key: client-secret } }
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy-switcher, key: cookie-secret } }
+        ports:
+        - { name: http, containerPort: 4180 }
+        readinessProbe:
+          httpGet: { path: /ping, port: http }
+        livenessProbe:
+          httpGet: { path: /ping, port: http }
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        volumeMounts:
+        - { name: allowed, mountPath: /etc/oauth2-proxy }
+      volumes:
+      - name: allowed
+        configMap:
+          name: oauth2-proxy-allowed-emails
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-switcher
+  namespace: tensorfold
+  annotations:
+    # The address the UI had before the login was added
+    metallb.io/loadBalancerIPs: 10.0.0.254
+spec:
+  type: LoadBalancer
+  selector:
+    app: oauth2-proxy-switcher
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-web
+  namespace: tensorfold
+  labels:
+    app: oauth2-proxy-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-web
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-web
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - { key: kubernetes.io/hostname, operator: NotIn, values: [latte-panda] }  # its DNS and image pulls are unreliable
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+        args:
+        - --http-address=0.0.0.0:4180
+        - --provider=keycloak-oidc
+        - --oidc-issuer-url=http://10.0.0.236:8080/realms/homelab
+        - --client-id=tensorfold-web
+        - --code-challenge-method=S256
+        - --redirect-url=http://10.0.0.242:8090/oauth2/callback
+        - --upstream=http://tensorfold-web.tensorfold.svc:8090
+        - --scope=openid email profile
+        - --email-domain=*
+        - --authenticated-emails-file=/etc/oauth2-proxy/allowed-emails.txt
+        - --cookie-name=_oauth2_tensorfold_web
+        - --cookie-secure=false          # the LAN uses plain HTTP
+        - --cookie-expire=12h
+        - --skip-provider-button=true
+        - --pass-user-headers=false
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy-web, key: client-secret } }
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy-web, key: cookie-secret } }
+        ports:
+        - { name: http, containerPort: 4180 }
+        readinessProbe:
+          httpGet: { path: /ping, port: http }
+        livenessProbe:
+          httpGet: { path: /ping, port: http }
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        volumeMounts:
+        - { name: allowed, mountPath: /etc/oauth2-proxy }
+      volumes:
+      - name: allowed
+        configMap:
+          name: oauth2-proxy-allowed-emails
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-web
+  namespace: tensorfold
+  annotations:
+    # The address the UI had before the login was added
+    metallb.io/loadBalancerIPs: 10.0.0.242
+spec:
+  type: LoadBalancer
+  selector:
+    app: oauth2-proxy-web
+  ports:
+  - name: http
+    port: 8090
+    targetPort: http

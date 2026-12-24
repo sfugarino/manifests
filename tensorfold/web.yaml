@@ -82,11 +82,9 @@ kind: Service
 metadata:
   name: tensorfold-web
   namespace: tensorfold
-  annotations:
-    # Pinned: the router claimed the auto-assigned 10.0.0.237 (its DHCP range still reaches into the MetalLB pool)
-    metallb.io/loadBalancerIPs: 10.0.0.242
 spec:
-  type: LoadBalancer
+  # Internal only: the LAN address 10.0.0.242:8090 belongs to oauth2-proxy-web (sso.yaml), which adds the Keycloak login.
+  type: ClusterIP
   selector:
     app: tensorfold-web
   ports:

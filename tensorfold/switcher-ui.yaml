@@ -64,10 +64,9 @@ kind: Service
 metadata:
   name: tensorfold-switcher-ui
   namespace: tensorfold
-  annotations:
-    metallb.io/loadBalancerIPs: 10.0.0.254
 spec:
-  type: LoadBalancer
+  # Internal only: the LAN address 10.0.0.254 belongs to oauth2-proxy-switcher (sso.yaml), which adds the Keycloak login.
+  type: ClusterIP
   selector:
     app: tensorfold-switcher-ui
   ports:

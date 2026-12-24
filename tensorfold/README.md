@@ -90,11 +90,12 @@ TensorFold has only fallback code for those formats on sm_80–89, and no record
 | `namespace.yaml` | `tensorfold` namespace |
 | `pvc.yaml` | `tensorfold-data` (200 Gi: binaries + model cache), `tensorfold-web-data` (5 Gi: UI venv + history), both local-path on turing-six |
 | `switcher.yaml` | Model switcher page (RBAC, code, Deployment, LoadBalancer 10.0.0.253:8091) |
-| `switcher-ui.yaml`, `switcher-ui/` | Angular front end for the switcher (nginx, LoadBalancer 10.0.0.254; `switcher-ui/deploy.sh` builds it) |
+| `switcher-ui.yaml`, `switcher-ui/` | Angular front end for the switcher (nginx, ClusterIP; the LAN address 10.0.0.254 is held by `oauth2-proxy-switcher`; `switcher-ui/deploy.sh` builds it) |
+| `sso.yaml` | Keycloak sign-in for both browser pages: two oauth2-proxy Deployments on the pages' old LAN addresses, and the list of allowed emails |
 | `switch-model.sh` | Switches the served model between the benchmarked choices; see [Choosing a model](#choosing-a-model) |
 | `scripts-configmap.yaml` | Scripts: fetch + verify release, pull model, serve, install/run web UI |
 | `engine.yaml` | Engine Deployment (GPU, `runtimeClassName: nvidia`) + LoadBalancer Service on 8080 (pinned to 10.0.0.238) |
-| `web.yaml` | Web UI Deployment + LoadBalancer Service on 8090 (pinned to 10.0.0.242) |
+| `web.yaml` | Web UI Deployment + ClusterIP Service on 8090 (the LAN address 10.0.0.242 is held by `oauth2-proxy-web`, see `sso.yaml`) |
 
 How the engine starts:
 
@@ -104,9 +105,27 @@ How the engine starts:
 
 There's no official TensorFold container image, so nothing needs building or pushing to a registry.
 
+## Sign-in through Keycloak (2026-12-23)
+
+The switcher page (`http://10.0.0.254`) and TensorFold Web (`http://10.0.0.242:8090`) redirect to Keycloak (realm `homelab`,
+clients `tensorfold-switcher` and `tensorfold-web`) before showing anything. An oauth2-proxy per page does this (`sso.yaml`);
+the pages themselves are now ClusterIP, so there is no other way in from the LAN, and their own token login still applies
+behind it. Only the emails in the ConfigMap `oauth2-proxy-allowed-emails` get in (currently the `sam` account's), even if
+Keycloak has other users: add an email there and `kubectl -n tensorfold rollout restart deploy/oauth2-proxy-switcher
+deploy/oauth2-proxy-web`. The proxies' client and cookie secrets are in the Secrets `oauth2-proxy-switcher` and `oauth2-proxy-web`
+(not in git). Sessions last 12 hours.
+
+These stay as they were, with their own tokens: the switcher's API (`http://10.0.0.253:8091`) and the engine API
+(`http://10.0.0.238:8080/v1`, API key). If Keycloak is down, the two pages can't be opened, but the engine and Open WebUI's
+connection to it keep working. To go back to the old setup, delete the two `oauth2-proxy-*` Deployments and Services and make
+`tensorfold-switcher-ui` and `tensorfold-web` LoadBalancers again with their old `metallb.io/loadBalancerIPs` annotations.
+
+A backup of the TensorFold Web state (its settings and history, not the rebuildable Python environments) was taken before the
+change, on the workstation (`~/tensorfold-web-backup-2026-12-23/`).
+
 ## Access
 
-- **Web UI:** `http://10.0.0.242:8090`, with controls behind the token.
+- **Web UI:** `http://10.0.0.242:8090`. Sign in through Keycloak first (see below), then the controls are behind the token.
 - **API on the LAN:** `http://10.0.0.238:8080/v1`, with the engine's API key.
 - **API, in cluster:** `http://tensorfold-engine.tensorfold.svc.cluster.local:8080/v1`. For example, add it in Open WebUI as an OpenAI connection with the engine's API key.
 

@@ -67,6 +67,8 @@ Clients in `homelab`:
 | Client | Used by | Notes |
 |---|---|---|
 | `open-webui` | Open WebUI at `http://10.0.0.239` | Confidential, authorization-code flow with PKCE, redirect `http://10.0.0.239/oauth/oidc/callback`. The secret is in the Secret `open-webui-oidc`. |
+| `tensorfold-switcher` | oauth2-proxy in front of the TensorFold switcher page, `http://10.0.0.254` | Confidential, PKCE, redirect `http://10.0.0.254/oauth2/callback`. Secret `oauth2-proxy-switcher` in the `tensorfold` namespace. |
+| `tensorfold-web` | oauth2-proxy in front of TensorFold Web, `http://10.0.0.242:8090` | Confidential, PKCE, redirect `http://10.0.0.242:8090/oauth2/callback`. Secret `oauth2-proxy-web` in the `tensorfold` namespace. |
 
 Users: `sam`, with the email of Open WebUI's original admin so the accounts merge. It was created with a temporary password
 that Keycloak makes you change at the first login.
