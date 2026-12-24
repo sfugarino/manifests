@@ -13,7 +13,8 @@
 | ClusterRole + Binding | `k8s-mcp-writer` | Limited write access (see below) |
 | ConfigMap | `k8s-mcp-config` | Server `config.toml` |
 | Deployment | `kubernetes-mcp-server` | 1 replica, `quay.io/containers/kubernetes_mcp_server:latest` |
-| Service | `kubernetes-mcp-server` | `LoadBalancer` on port **8080** |
+| Service | `kubernetes-mcp-server` | `LoadBalancer` on port **8080**, `externalTrafficPolicy: Local` (keeps the client address so the policy below works) |
+| NetworkPolicy | `kubernetes-mcp-server-ingress` | Only the Open WebUI pods and the workstation `10.0.0.226` may connect (added 2026-12-23) |
 
 ### Permissions
 
@@ -283,7 +284,7 @@ To allow writes later (for example, letting the model open PRs), drop `/readonly
 
 ## Security
 
-- The server has **no authentication**. Anyone who can reach port 8080 can use every tool that RBAC allows, including deleting pods and nodes and running commands in pods with `exec`.
+- The server has **no authentication**, so access is limited by the NetworkPolicy `kubernetes-mcp-server-ingress` (Open WebUI and `10.0.0.226` only; checked from a pod in another namespace and from a node, both blocked). To let another LAN device in, add its address to the policy's `ipBlock` list in `mcp.yaml` and apply it. Don't remove `externalTrafficPolicy: Local` from the Service, or the policy can no longer tell LAN clients apart. Anyone allowed through can use every tool that RBAC allows, including deleting pods and nodes and running commands in pods with `exec`.
 - The `LoadBalancer` Service exposes the server on the LAN. If only Open WebUI needs it, change the Service `type` to `ClusterIP` and use the in-cluster DNS URL.
 - **Read-only mode:** delete the `k8s-mcp-writer` ClusterRole and Binding, set `read_only = true`, then re-apply and restart.
 - The image is pinned to `:latest`. Pin a specific tag for reproducible deploys.

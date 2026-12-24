@@ -169,9 +169,39 @@ metadata:
     metallb.io/loadBalancerIPs: 10.0.0.248
 spec:
   type: LoadBalancer
+  # Local keeps the client's real address, which the NetworkPolicy below needs. With the default (Cluster) a
+  # node's address replaces it and the policy can't tell the workstation from anyone else on the LAN.
+  externalTrafficPolicy: Local
   selector:
     app: kubernetes-mcp-server
   ports:
     - name: http
       port: 8080
       targetPort: 8080
+---
+# The server has no login and its tools can change the cluster, so only these clients may connect:
+#   - the Open WebUI pods (in-cluster, through the Service's DNS name)
+#   - the workstation, 10.0.0.226 (reserved on the router). Add other LAN clients to the ipBlock list.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubernetes-mcp-server-ingress
+  namespace: mcp-tools
+spec:
+  podSelector:
+    matchLabels:
+      app: kubernetes-mcp-server
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: open-webui
+          podSelector:
+            matchLabels:
+              app: open-webui
+        - ipBlock:
+            cidr: 10.0.0.226/32
+      ports:
+        - port: 8080
+          protocol: TCP
