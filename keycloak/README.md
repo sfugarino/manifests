@@ -79,7 +79,6 @@ Clients in `homelab`:
 
 | `rabbitmq-management` | RabbitMQ management UI at `https://rabbitmq.home.arpa` | Public client, redirect `https://rabbitmq.home.arpa/js/oidc-oauth/login-callback.html`. Uses Keycloak's **HTTPS** address, because RabbitMQ's OAuth 2 plugin refuses a plain-HTTP issuer. Permissions come from the realm role `rabbitmq-admin` (held by `sam`) through four client scopes, `rabbitmq.tag:administrator` and `rabbitmq.read/write/configure:*/*`, which are only issued to users with that role. |
 | `redis-portal` | oauth2-proxy in front of RedisInsight, `http://10.0.0.202` | Confidential, PKCE, redirect `http://10.0.0.202/oauth2/callback`. Secret `oauth2-proxy` in the `redis` namespace. |
-| `langflow` | oauth2-proxy in front of the Langflow frontend, `http://10.0.0.203` | Confidential, PKCE, redirect `http://10.0.0.203/oauth2/callback`. Secret `oauth2-proxy` in the `langflow` namespace. Langflow runs with auto-login behind it. **Unused:** Langflow was removed on 2026-12-24. |
 | `openrag` | oauth2-proxy in front of the OpenRAG frontend, `http://10.0.0.203` | Confidential, PKCE, redirect `http://10.0.0.203/oauth2/callback`. Secret `oauth2-proxy` in the `openrag` namespace. |
 | `opensearch-dashboards` | oauth2-proxy in front of OpenSearch Dashboards, `http://10.0.0.204` | Confidential, PKCE, redirect `http://10.0.0.204/oauth2/callback`. Secret `oauth2-proxy` in the `opensearch` namespace. Dashboards then asks for its own OpenSearch login. |
 

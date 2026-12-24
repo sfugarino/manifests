@@ -42,10 +42,11 @@ OpenSearch pod. The initial admin password must meet OpenSearch's complexity rul
 
 ## Known gaps
 
-- **Demo accounts with default passwords.** The security plugin still has its demo users (`anomalyadmin`, `kibanaro`, `kibanaserver`,
-  `logstash`, `readall`, `snapshotrestore`), each with its own name as the password. Checked 2026-12-24: all authenticate, and
-  `anomalyadmin` can list indices. The Service is ClusterIP, so only pods in the cluster could use them, but they should be deleted
-  (`DELETE /_plugins/_security/api/internalusers/<name>` as `admin`) or given new passwords. `admin` has a random password.
+- **`kibanaserver` still has its default password.** On 2026-12-24 the other demo users (`anomalyadmin`, `kibanaro`, `logstash`,
+  `readall`, `snapshotrestore`) were deleted with `DELETE /_plugins/_security/api/internalusers/<name>` as `admin`. `kibanaserver`
+  is a reserved resource, so the API refuses to delete or change it (`FORBIDDEN`). Its password is its own name. The Service is
+  ClusterIP, so only pods in the cluster can use it. Changing it means editing `internal_users.yml` and running `securityadmin.sh`,
+  then updating the Dashboards chart's `opensearch.password`. `admin` has a random password.
 
 - No backups: Longhorn has no backup target (`../longhorn/README.md`), and no OpenSearch snapshot repository is set up.
   The documents OpenRAG ingests can be ingested again, but the index and any chat history are lost with the volume.
