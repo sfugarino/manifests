@@ -18,9 +18,14 @@ what is still rough. The READMEs describe what the cluster is actually running, 
   cached models.
 - **A private registry without NFS** ([`docker-registry/`](docker-registry/)): `registry:3` on a Longhorn
   volume, pulled from every node through `localhost:30500`, with a per-namespace pull secret.
+- **Cluster Admin console** ([`cluster-admin/`](cluster-admin/)): an Angular web app with a Node API for cluster health, nodes,
+  pods with a log viewer, workloads (restart, scale, run a CronJob), events, MetalLB addresses, storage and a `kubectl` prompt.
+  It runs with a least-privilege ServiceAccount (no Secrets), keeps an audit log, and signs in through Keycloak.
+
+  [![Cluster Admin overview](cluster-admin/SCREENSHOTS/overview.png)](cluster-admin/)
 - **One sign-in for the app UIs** ([`keycloak/`](keycloak/)): Open WebUI, Grafana, JupyterHub, Argo CD, MinIO, Vault,
-  RabbitMQ, TensorFold, the Redis portal, OpenRAG and OpenSearch Dashboards all use Keycloak. Apps that can't do OIDC sit behind
-  an oauth2-proxy ([`tensorfold/`](tensorfold/), [`redis/`](redis/), [`openrag/`](openrag/), [`opensearch-dashboards/`](opensearch-dashboards/)).
+  RabbitMQ, TensorFold, the Redis portal, OpenRAG, OpenSearch Dashboards and Cluster Admin all use Keycloak. Apps that can't do OIDC sit behind
+  an oauth2-proxy ([`tensorfold/`](tensorfold/), [`redis/`](redis/), [`openrag/`](openrag/), [`opensearch-dashboards/`](opensearch-dashboards/), [`cluster-admin/`](cluster-admin/)).
 - **HTTPS for LAN services** ([`cert-manager/`](cert-manager/), [`nginx-gateway/`](nginx-gateway/),
   [`rabbitmq/`](rabbitmq/)): a private CA issues certificates automatically for Gateway API listeners.
 - **Honest operations notes**: [`longhorn/`](longhorn/), [`prometheus/`](prometheus/) and
@@ -59,7 +64,7 @@ Every directory has a `README.md`.
 | [`openrag/`](openrag/), [`opensearch/`](opensearch/), [`docling/`](docling/) | OpenRAG (agentic RAG on Langflow) with its own OpenSearch and Docling Serve, using Ollama for models, behind Keycloak sign-in |
 | [`opensearch-dashboards/`](opensearch-dashboards/) | OpenSearch's web UI, behind Keycloak sign-in |
 | [`redis/`](redis/) | Password-protected Redis, plus a RedisInsight portal behind Keycloak sign-in |
-| [`cluster-admin/`](cluster-admin/) | Angular web console: cluster health, pods, logs, actions and a kubectl prompt |
+| [`cluster-admin/`](cluster-admin/) | Angular web console: cluster health, nodes, pods and logs, workload actions, events, storage and a kubectl prompt, behind Keycloak sign-in |
 | [`docker-registry/`](docker-registry/) | Private container registry |
 | [`jupyter/`](jupyter/) | JupyterHub with CPU and Jetson GPU profiles |
 | [`tensorfold/`](tensorfold/) | LLM engine and model switcher |
