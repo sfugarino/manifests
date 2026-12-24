@@ -1,6 +1,10 @@
-global:
+# No global.nodeSelector: Longhorn's manager runs on all 11 nodes. The old
+# differentpla.net/longhorn-storage-node selector matched only 4 of them and
+# would have evicted Longhorn from the rest on a `helm upgrade`.
+longhornDriver:
+  # Matches the live Deployment (pinned by hand to turing-two).
   nodeSelector:
-    differentpla.net/longhorn-storage-node: "true"
+    kubernetes.io/hostname: turing-two
 service:
   ui:
     type: LoadBalancer

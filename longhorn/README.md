@@ -13,17 +13,20 @@ helm install longhorn longhorn/longhorn --version 1.11.2 -n longhorn-system --cr
 Nodes need `open-iscsi`. `turing-six` (Jetson) has no iSCSI modules, so volumes can't attach there; apps on that
 node use `local-path` instead.
 
-> **The repo's `values.yaml` is not what is installed.** `helm get values longhorn -n longhorn-system` shows
-> no user values at all (revision 1, installed 2026-05-06). The delete-pod policy below and the UI address were
-> changed on the live objects, not through Helm. Running `helm upgrade` with `values.yaml` would also apply its
-> `global.nodeSelector` (`differentpla.net/longhorn-storage-node=true`). Only 4 of the 11 nodes have that label,
-> so Longhorn's components would be limited to those 4 nodes. Check before upgrading.
+> **`values.yaml` now matches the live cluster** (checked 2026-12-23 by rendering the chart with it and running
+> `kubectl diff`). `helm get values longhorn` still shows no user values, because the release was installed
+> without them and has never been upgraded (revision 1). The UI LoadBalancer at `10.0.0.240` and the
+> `longhorn-driver-deployer` pin to `turing-two` were hand-made on the live objects, so a `helm upgrade` without
+> `-f values.yaml` would revert both (the UI would go offline). Always upgrade with it:
+> `helm upgrade longhorn longhorn/longhorn --version <ver> -n longhorn-system -f values.yaml`.
+> The old `global.nodeSelector` (`differentpla.net/longhorn-storage-node`, 4 of 11 nodes) was removed from the
+> file: the manager runs on all 11 nodes. After any upgrade, check that `http://10.0.0.240` still answers.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `values.yaml` | Intended Helm values: UI LoadBalancer pinned to `10.0.0.240`, and `nodeDownPodDeletionPolicy` |
+| `values.yaml` | Helm values matching the live cluster: UI LoadBalancer pinned to `10.0.0.240`, driver-deployer pin, `nodeDownPodDeletionPolicy` |
 | `default-values.yaml` | The chart's default values, for reference |
 | `longhorn-values.yaml` | An older full copy of the chart values, with mixed image tags (`v1.4.0`, `v1.11.0`). Not what is installed. |
 | `restricted_sc.yaml` | A `restricted-sc` StorageClass (3 replicas, node selector `storage`). **Not applied**; it doesn't exist in the cluster. |
