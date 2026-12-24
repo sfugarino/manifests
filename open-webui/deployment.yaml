@@ -36,8 +36,36 @@ spec:
         image: ghcr.io/open-webui/open-webui:v0.13.5-cuda
         imagePullPolicy: IfNotPresent
         env:
+        # Sign-in through Keycloak (realm "homelab", client "open-webui"); see README.md. Turned on 2026-12-23.
         - name: WEBUI_AUTH
-          value: "False" # no need to login to Open WebUI
+          value: "True"
+        - name: WEBUI_URL
+          value: "http://10.0.0.239"
+        - name: ENABLE_SIGNUP
+          value: "False"             # no local sign-up; accounts come from Keycloak
+        - name: ENABLE_OAUTH_SIGNUP
+          value: "True"
+        - name: OAUTH_MERGE_ACCOUNTS_BY_EMAIL
+          value: "True"              # the Keycloak user "sam" has the existing admin's email, so it keeps its chats
+        - name: DEFAULT_USER_ROLE
+          value: "pending"           # a new Keycloak user waits for an admin to approve them
+        - name: OAUTH_PROVIDER_NAME
+          value: "Keycloak"
+        - name: OAUTH_CLIENT_ID
+          value: "open-webui"
+        - name: OAUTH_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: open-webui-oidc  # created by hand, not in git
+              key: OAUTH_CLIENT_SECRET
+        - name: OPENID_PROVIDER_URL
+          value: "http://10.0.0.236:8080/realms/homelab/.well-known/openid-configuration"
+        - name: OPENID_REDIRECT_URI
+          value: "http://10.0.0.239/oauth/oidc/callback"
+        - name: OAUTH_SCOPES
+          value: "openid email profile"
+        - name: OAUTH_CODE_CHALLENGE_METHOD
+          value: "S256"              # the Keycloak client requires PKCE
         - name: ENABLE_RAG_WEB_SEARCH
           value: "True"
         # Document embeddings run in Ollama on turing-six's GPU. These only seed a fresh install:

@@ -2,8 +2,15 @@
 
 Open WebUI v0.13.5 (the CUDA image), namespace `open-webui`: a chat front end for the models in this cluster.
 
-> **There is no login.** `WEBUI_AUTH` is `False`, so anyone on the LAN who can reach `http://10.0.0.239` can use
-> Open WebUI, read the stored chats and change its settings. Turn auth on before exposing it further.
+> **Sign-in is through Keycloak** (since 2026-12-23). Open WebUI used to run with `WEBUI_AUTH=False`, so anyone on the LAN
+> was the admin. Now the login page has a "Keycloak" button (realm `homelab`, client `open-webui`, see `../keycloak/README.md`).
+> The existing admin account (20 chats) is linked to the Keycloak user `sam` because both use the same email. New Keycloak
+> users get the `pending` role until an admin approves them, and local sign-up is off. The client secret is in the Secret
+> `open-webui-oidc` (not in git).
+>
+> **If Keycloak is down, nobody can sign in.** Rollback: set `WEBUI_AUTH` back to `False` and remove the OAuth variables
+> (`kubectl -n open-webui set env deploy/open-webui WEBUI_AUTH=False`). A backup taken just before the change is on the workstation
+> (`~/openwebui-backup-2026-12-23/`: the database and uploads) and as the Longhorn snapshot `open-webui-before-keycloak-20261223`.
 
 > **Telemetry is off.** The Deployment used to export OpenTelemetry traces and metrics to `http://198.168.1.101:4317`,
 > which looks like a typo for `192.168.1.x` and is a public address. It was switched off on 2026-12-23 (`ENABLE_OTEL`,
@@ -67,5 +74,5 @@ The chat models themselves are not set here. Their connections are stored in the
 ## Checked (2026-12-23)
 
 - The pod is running on `turing-four`, `http://10.0.0.239/` returns 200, and the app reports version 0.13.5.
-- The live Deployment has `WEBUI_AUTH=False` and telemetry off; the pod restarted cleanly on `turing-four` and reports 0.13.5.
+- The live Deployment has Keycloak sign-in on (`WEBUI_AUTH=True`) and telemetry off; the pod restarted cleanly on `turing-four` and reports 0.13.5.
 - Not checked: a chat or an upload.

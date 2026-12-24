@@ -55,6 +55,29 @@ kubectl -n keycloak get secret keycloak-credentials -o jsonpath='{.data.admin-pa
 The `homelab/stateful` label is set on the nodes by hand and isn't in git: re-apply it with
 `kubectl label node <name> homelab/stateful=true` if a node rejoins.
 
+## Realms and clients
+
+| Realm | Purpose |
+|---|---|
+| `master` | Keycloak's own admin (user `admin`). Don't use it for applications. |
+| `homelab` | Applications and people (created 2026-12-23): brute-force protection on, self-registration off, SSL required for non-private addresses |
+
+Clients in `homelab`:
+
+| Client | Used by | Notes |
+|---|---|---|
+| `open-webui` | Open WebUI at `http://10.0.0.239` | Confidential, authorization-code flow with PKCE, redirect `http://10.0.0.239/oauth/oidc/callback`. The secret is in the Secret `open-webui-oidc`. |
+
+Users: `sam`, with the email of Open WebUI's original admin so the accounts merge. It was created with a temporary password
+that Keycloak makes you change at the first login.
+
+OIDC settings for any new client: issuer `http://10.0.0.236:8080/realms/homelab`, discovery document at
+`/.well-known/openid-configuration`. Use the same address for the browser and the pod, because the issuer in a token is whatever
+address was used to ask for it (the hostname is not strict).
+
+**Back this up.** Anything that signs in through Keycloak depends on it, and its Postgres volume has no Longhorn backup. A dump
+was taken on 2026-12-23 (`pg_dump` run inside the `postgres` pod, saved on the workstation). Take another after changing realms.
+
 ## Gotchas
 
 - **Rollouts can stall.** The StatefulSet rolls one pod at a time, and won't continue while a pod is unready.
