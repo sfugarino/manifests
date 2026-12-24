@@ -12,7 +12,7 @@ replicaCount: 1
 image:
   repository: "opensearchproject/opensearch-dashboards"
   # override image tag, which is .Chart.AppVersion by default
-  tag: ""
+  tag: "3.10.0"   # the closest published tag to OpenSearch 3.10.1 (there is no 3.10.1 image)
   pullPolicy: "IfNotPresent"
 
 startupProbe:
@@ -73,10 +73,7 @@ podAnnotations: {}
 # Deployment annotations
 dashboardAnnotations: {}
 
-extraEnvs:  
-  - name: OPENSEARCH_INITIAL_ADMIN_PASSWORD
-    value: "CHANGE-ME"   # set the admin password; do not commit it
-    
+extraEnvs: []   # the admin login comes from Secret opensearch-dashboard-secret (opensearchAccount)
 envFrom: []
 
 extraVolumes: []
@@ -150,7 +147,7 @@ hostAliases: []
 serverHost: "0.0.0.0"
 
 service:
-  type: LoadBalancer
+  type: ClusterIP   # reached through the oauth2-proxy in ../sso.yaml
   # The IP family and IP families options are to set the behaviour in a dual-stack environment
   # Omitting these values will let the service fall back to whatever the CNI dictates the defaults
   # should be
@@ -192,11 +189,11 @@ ingress:
 
 resources:
   requests:
-    cpu: "100m"
-    memory: "512M"
+    cpu: "200m"
+    memory: "768Mi"
   limits:
-    cpu: "100m"
-    memory: "512M"
+    cpu: "2"
+    memory: "1536Mi"
 
 autoscaling:
   # This requires metrics server to be installed, to install use kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
@@ -211,7 +208,8 @@ autoscaling:
 updateStrategy:
   type: "Recreate"
 
-nodeSelector: {}
+nodeSelector:
+  homelab/stateful: "true"
 
 tolerations: []
 

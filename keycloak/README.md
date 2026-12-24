@@ -81,6 +81,7 @@ Clients in `homelab`:
 | `redis-portal` | oauth2-proxy in front of RedisInsight, `http://10.0.0.202` | Confidential, PKCE, redirect `http://10.0.0.202/oauth2/callback`. Secret `oauth2-proxy` in the `redis` namespace. |
 | `langflow` | oauth2-proxy in front of the Langflow frontend, `http://10.0.0.203` | Confidential, PKCE, redirect `http://10.0.0.203/oauth2/callback`. Secret `oauth2-proxy` in the `langflow` namespace. Langflow runs with auto-login behind it. **Unused:** Langflow was removed on 2026-12-24. |
 | `openrag` | oauth2-proxy in front of the OpenRAG frontend, `http://10.0.0.203` | Confidential, PKCE, redirect `http://10.0.0.203/oauth2/callback`. Secret `oauth2-proxy` in the `openrag` namespace. |
+| `opensearch-dashboards` | oauth2-proxy in front of OpenSearch Dashboards, `http://10.0.0.204` | Confidential, PKCE, redirect `http://10.0.0.204/oauth2/callback`. Secret `oauth2-proxy` in the `opensearch` namespace. Dashboards then asks for its own OpenSearch login. |
 
 Keycloak serves **both** `http://10.0.0.236:8080` and `https://10.0.0.236:8443`. Every client but RabbitMQ uses HTTP. The issuer in a token is the address it was requested on, so a client must use the same address for its whole login, and a token from one address isn't valid for a client configured for the other. The management port 9000 stays plain HTTP (`KC_HTTP_MANAGEMENT_SCHEME=http`); without that setting, adding a certificate moves it to HTTPS and the health probes fail.
 

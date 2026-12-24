@@ -10,7 +10,7 @@ two small changes to it (below).
 | Frontend | `openrag-openrag-frontend:3000` | Behind the oauth2-proxy (`sso.yaml`), which holds the LAN address |
 | Backend | `openrag-openrag-backend:8000` | ClusterIP |
 | Langflow | `openrag-openrag-langflow:7860` | The `openrag-langflow` image with OpenRAG's flows; ClusterIP |
-| OpenSearch | `opensearch/` | One node, the vector and text index (`../opensearch/README.md`) |
+| OpenSearch | `opensearch/` | One node, the vector and text index (`../opensearch/README.md`); its web UI is `../opensearch-dashboards/` |
 | Docling | `docling/` | Document parser, CPU (`../docling/README.md`) |
 | Models | Ollama (`ollama/`) | Chat `qwen3.8:latest`, embeddings `nomic-embed-text:latest` |
 

@@ -3,7 +3,7 @@
 [OpenSearch](https://opensearch.org/) from its official Helm chart (3.11.0, OpenSearch 3.10.1), one node, as the search
 and vector store for OpenRAG (`../openrag/`). Deployed 2026-12-24 in namespace `opensearch`, reachable only inside the
 cluster at `opensearch-cluster-master.opensearch.svc:9200` over HTTPS (the chart's demo certificate), user `admin`.
-OpenSearch Dashboards, a web UI, is in `../opensearch-dashboards/` (not deployed).
+OpenSearch Dashboards, a web UI, is in `../opensearch-dashboards/` (deployed, at `http://10.0.0.204` behind Keycloak).
 
 ## Files
 
@@ -13,7 +13,7 @@ OpenSearch Dashboards, a web UI, is in `../opensearch-dashboards/` (not deployed
 | `install.sh` | Creates the Secret if missing (random password, never in a file) and runs `helm upgrade --install` |
 | `test.sh` | Cluster health, run from inside the pod |
 | `default-values.yaml` | The chart's defaults, for reference |
-| `../opensearch-dashboards/` | A vendored copy of the Dashboards chart (3.5.0) and a `secret.example.yaml` |
+| `../opensearch-dashboards/` | The Dashboards chart (vendored), its Secret template and the Keycloak proxy |
 
 ## Deploy
 
@@ -41,6 +41,11 @@ OpenSearch pod. The initial admin password must meet OpenSearch's complexity rul
   Treat it as exposed. The live password is new and random.
 
 ## Known gaps
+
+- **Demo accounts with default passwords.** The security plugin still has its demo users (`anomalyadmin`, `kibanaro`, `kibanaserver`,
+  `logstash`, `readall`, `snapshotrestore`), each with its own name as the password. Checked 2026-12-24: all authenticate, and
+  `anomalyadmin` can list indices. The Service is ClusterIP, so only pods in the cluster could use them, but they should be deleted
+  (`DELETE /_plugins/_security/api/internalusers/<name>` as `admin`) or given new passwords. `admin` has a random password.
 
 - No backups: Longhorn has no backup target (`../longhorn/README.md`), and no OpenSearch snapshot repository is set up.
   The documents OpenRAG ingests can be ingested again, but the index and any chat history are lost with the volume.
