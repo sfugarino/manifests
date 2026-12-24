@@ -3,10 +3,10 @@
 `kube-prometheus-stack` 84.5.0 (Prometheus Operator v0.90.1), Helm release **`prometeus-stack`** (sic: that is the
 release name, and every object is named after it), namespace `monitoring`.
 
-> **Nothing here is persistent.** Prometheus, Alertmanager and Grafana all store their data in `emptyDir`
-> volumes: there are no PVCs in `monitoring`. When a pod restarts or moves, its metrics history (Prometheus),
-> silences (Alertmanager) and any dashboards, users or settings made in the Grafana UI (Grafana) are lost.
-> Prometheus is on `turing-one` and has restarted 14 times.
+> **Prometheus is persistent; Alertmanager and Grafana are not.** Prometheus stores its data on a 30Gi Longhorn
+> volume (since 2026-12-23; retention 20d, capped at 24GB, set in `values-alerting.yaml`). Alertmanager and
+> Grafana still use `emptyDir`, so a restart loses silences and any dashboards, users or settings made in the
+> Grafana UI. The Longhorn volume has no backups yet (see `../longhorn/README.md`).
 
 ## Files
 
@@ -25,7 +25,7 @@ expose those metrics), three component `enabled` flags set to `false`, and older
 
 | Component | Notes |
 |---|---|
-| Prometheus | `prometheus-prometeus-stack-kube-prome-prometheus-0`, v3.9.1, 1 replica, retention 10d, on `turing-one` |
+| Prometheus | `prometheus-prometeus-stack-kube-prome-prometheus-0`, v3.9.1, 1 replica, retention 20d, on `turing-one` |
 | Alertmanager | 1 replica |
 | Grafana | LoadBalancer `10.0.0.244`, pinned by annotation; runs on `turing-two` |
 | Operator, kube-state-metrics | 1 replica each |
@@ -106,24 +106,17 @@ helm upgrade prometeus-stack prometheus-community/kube-prometheus-stack --versio
 The CRDs are not upgraded by Helm; apply them separately when the chart notes say so. Keep the release name
 `prometeus-stack`, since the monitor label and every object name depend on it.
 
-## Making it persistent
+## Persistence
 
-Add storage for Prometheus (and Grafana, if dashboards are edited in the UI), for example:
+Prometheus's storage is applied (`values-alerting.yaml`). Changing it restarts Prometheus, and moving from
+`emptyDir` drops the history unless you copy the TSDB blocks (`/prometheus/01*`) into the new volume first
+(done on 2026-12-23 with `kubectl exec ... tar`, one block at a time into `/prometheus/.stage`, then `mv`).
+Grafana is not persistent. To add that, if dashboards are edited in the UI:
 
 ```yaml
-prometheus:
-  prometheusSpec:
-    storageSpec:
-      volumeClaimTemplate:
-        spec:
-          storageClassName: longhorn
-          resources: {requests: {storage: 30Gi}}
 grafana:
   persistence: {enabled: true, storageClassName: longhorn, size: 2Gi}
 ```
-
-Longhorn volumes can follow the pod, but they have no backups yet (see `../longhorn/README.md`), and changing
-the storage restarts Prometheus and drops its current history. Not applied.
 
 ## Checked (2026-12-23)
 

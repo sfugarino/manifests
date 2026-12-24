@@ -33,3 +33,18 @@ grafana:
     type: LoadBalancer
     annotations:
       metallb.io/loadBalancerIPs: 10.0.0.244
+
+# Prometheus keeps its data on a Longhorn volume (it was an emptyDir, so every pod restart lost the history).
+# Roughly 1 GB/day: 20 days of retention fits in the size cap with room to spare.
+prometheus:
+  prometheusSpec:
+    retention: 20d
+    retentionSize: 24GB
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: longhorn
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 30Gi
