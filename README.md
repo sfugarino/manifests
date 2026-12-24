@@ -18,6 +18,9 @@ what is still rough. The READMEs describe what the cluster is actually running, 
   cached models.
 - **A private registry without NFS** ([`docker-registry/`](docker-registry/)): `registry:3` on a Longhorn
   volume, pulled from every node through `localhost:30500`, with a per-namespace pull secret.
+- **One sign-in for the app UIs** ([`keycloak/`](keycloak/)): Open WebUI, Grafana, JupyterHub, Argo CD, MinIO, Vault,
+  RabbitMQ, TensorFold and the Redis portal all use Keycloak. Apps that can't do OIDC sit behind an oauth2-proxy
+  ([`tensorfold/`](tensorfold/), [`redis/`](redis/)).
 - **HTTPS for LAN services** ([`cert-manager/`](cert-manager/), [`nginx-gateway/`](nginx-gateway/),
   [`rabbitmq/`](rabbitmq/)): a private CA issues certificates automatically for Gateway API listeners.
 - **Honest operations notes**: [`longhorn/`](longhorn/), [`prometheus/`](prometheus/) and
