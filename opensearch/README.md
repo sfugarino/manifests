@@ -42,11 +42,14 @@ OpenSearch pod. The initial admin password must meet OpenSearch's complexity rul
 
 ## Known gaps
 
-- **`kibanaserver` still has its default password.** On 2026-12-24 the other demo users (`anomalyadmin`, `kibanaro`, `logstash`,
-  `readall`, `snapshotrestore`) were deleted with `DELETE /_plugins/_security/api/internalusers/<name>` as `admin`. `kibanaserver`
-  is a reserved resource, so the API refuses to delete or change it (`FORBIDDEN`). Its password is its own name. The Service is
-  ClusterIP, so only pods in the cluster can use it. Changing it means editing `internal_users.yml` and running `securityadmin.sh`,
-  then updating the Dashboards chart's `opensearch.password`. `admin` has a random password.
+- **Demo accounts.** On 2026-12-24 the demo users `anomalyadmin`, `kibanaro`, `logstash`, `readall` and `snapshotrestore` were deleted
+  with `DELETE /_plugins/_security/api/internalusers/<name>` as `admin`. `kibanaserver` is a reserved resource, so the API refuses to
+  delete or change it. Its password was replaced with a random one instead: download the live config with
+  `securityadmin.sh -r -cd <dir>` (flags `-icl -nhnv -cacert config/root-ca.pem -cert config/kirk.pem -key config/kirk-key.pem`),
+  put a hash from `hash.sh` into the `kibanaserver` entry of the downloaded `internal_users_*.yml`, and upload only that file with
+  `securityadmin.sh -f <file> -t internalusers`. Never upload the image's own `internal_users.yml`, which would bring the demo users
+  back and reset `admin`. The new password is in Secret `opensearch-kibanaserver` (key `password`). Dashboards signs in with the
+  `admin` account from `opensearch-dashboard-secret`, so nothing needed updating there. `admin` has a random password.
 
 - No backups: Longhorn has no backup target (`../longhorn/README.md`), and no OpenSearch snapshot repository is set up.
   The documents OpenRAG ingests can be ingested again, but the index and any chat history are lost with the volume.
