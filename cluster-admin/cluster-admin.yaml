@@ -121,7 +121,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
       - name: cluster-admin
-        image: localhost:30500/cluster-admin:20261224-d32f506    # build.sh prints the tag
+        image: localhost:30500/cluster-admin:20261224-logfix    # build.sh prints the tag
         imagePullPolicy: IfNotPresent
         ports:
         - { name: http, containerPort: 8080 }

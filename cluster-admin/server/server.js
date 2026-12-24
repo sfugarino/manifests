@@ -229,7 +229,7 @@ app.get('/api/pods/:ns/:name/logs', wrap(async (req, res) => {
   if (req.query.container && okName(String(req.query.container))) q.set('container', String(req.query.container));
   if (req.query.previous === 'true') q.set('previous', 'true');
   const text = await k8s(`/api/v1/namespaces/${ns}/pods/${name}/log?${q}`, { text: true });
-  res.type('text/plain').send(text);
+  res.type('text/plain').send(text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')); // drop ANSI colour codes
 }));
 
 app.get('/api/workloads', wrap(async (_req, res) => {

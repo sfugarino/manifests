@@ -16,7 +16,7 @@ export class K8sError extends Error {
 
 export function k8s(path, { method = 'GET', body, contentType = 'application/json', text = false } = {}) {
   return new Promise((resolve, reject) => {
-    const headers = { Accept: text ? 'text/plain' : 'application/json' };
+    const headers = { Accept: text ? '*/*' : 'application/json' };
     let mod = https;
     const opts = { method, headers, path, timeout: 20000 };
     if (devApi) {
