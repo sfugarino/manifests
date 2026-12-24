@@ -20,6 +20,7 @@ No password is stored in the repo.
 |---|---|
 | `keycloak.yaml` | The Keycloak Services (`keycloak` LoadBalancer, `keycloak-discovery` headless), the 2-replica StatefulSet, a PodDisruptionBudget, and the Postgres Deployment and Service |
 | `pg-pvc-lh.yaml` | Postgres data volume `pg-pvc-lh`: Longhorn, RWO, 30Gi |
+| `tls.yaml` | cert-manager Certificate `keycloak-tls` (from `homelab-ca`, valid for `10.0.0.236`) for the HTTPS port 8443 |
 | `create-credentials.sh` | Creates the `keycloak-credentials` Secret (`admin-password`, `db-password`) |
 | `keycloak-service.yaml` | **Older.** A plain LoadBalancer Service without the pinned address or the management port. `keycloak.yaml` defines the same Service, so don't apply this one. |
 | `keycloak-values.yaml` | **Older.** Helm-chart style values (Longhorn volumes for a bundled Postgres). No Helm release exists and nothing uses it. |
@@ -29,6 +30,7 @@ No password is stored in the repo.
 | What | Address |
 |---|---|
 | Keycloak (HTTP) | `http://10.0.0.236:8080` |
+| HTTPS (RabbitMQ only) | `https://10.0.0.236:8443`, certificate from `homelab-ca` (`tls.yaml`) |
 | Health / management | `http://10.0.0.236:9000/health/ready` |
 | In cluster | `keycloak.keycloak.svc:8080` |
 
@@ -75,7 +77,9 @@ Clients in `homelab`:
 | `minio` | MinIO console at `http://10.0.0.249:9001` | Confidential, redirect `http://10.0.0.249:9001/oauth_callback`. Mapper `policy` = the user's group names; group `consoleAdmin` holds `sam`. Secret `minio-oidc` in `minio`. |
 | `vault` | Vault UI at `http://10.0.0.241:8200` | Confidential, redirects `.../ui/vault/auth/oidc/oidc/callback` and `http://localhost:8250/oidc/callback`. Secret kept only inside Vault's `auth/oidc/config`. |
 
-Not on Keycloak yet: the RabbitMQ management UI. RabbitMQ's OAuth 2 plugin wants an HTTPS issuer, and Keycloak here is plain HTTP. It needs HTTPS on Keycloak first (the `homelab-ca` cert-manager issuer and the Gateway can provide it).
+| `rabbitmq-management` | RabbitMQ management UI at `https://rabbitmq.home.arpa` | Public client, redirect `https://rabbitmq.home.arpa/js/oidc-oauth/login-callback.html`. Uses Keycloak's **HTTPS** address, because RabbitMQ's OAuth 2 plugin refuses a plain-HTTP issuer. Permissions come from the realm role `rabbitmq-admin` (held by `sam`) through four client scopes, `rabbitmq.tag:administrator` and `rabbitmq.read/write/configure:*/*`, which are only issued to users with that role. |
+
+Keycloak serves **both** `http://10.0.0.236:8080` and `https://10.0.0.236:8443`. Every client but RabbitMQ uses HTTP. The issuer in a token is the address it was requested on, so a client must use the same address for its whole login, and a token from one address isn't valid for a client configured for the other. The management port 9000 stays plain HTTP (`KC_HTTP_MANAGEMENT_SCHEME=http`); without that setting, adding a certificate moves it to HTTPS and the health probes fail.
 
 Users: `sam`, with the email of Open WebUI's original admin so the accounts merge. It was created with a temporary password
 that Keycloak makes you change at the first login.

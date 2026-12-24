@@ -15,6 +15,10 @@ spec:
       targetPort: http
       name: http
     - protocol: TCP
+      port: 8443
+      targetPort: https
+      name: https
+    - protocol: TCP
       port: 9000
       targetPort: management
       name: management
@@ -97,6 +101,14 @@ spec:
             # For production environments, set a hostname for a secure setup.
             - name: KC_HOSTNAME_STRICT
               value: "false"
+            # HTTPS on 8443 next to plain HTTP on 8080, for the RabbitMQ UI sign-in (certificate: tls.yaml)
+            - name: KC_HTTPS_CERTIFICATE_FILE
+              value: /etc/x509/https/tls.crt
+            - name: KC_HTTPS_CERTIFICATE_KEY_FILE
+              value: /etc/x509/https/tls.key
+            # With a certificate Keycloak would also move the management port (9000: health probes, metrics) to HTTPS
+            - name: KC_HTTP_MANAGEMENT_SCHEME
+              value: http
             - name: KC_HEALTH_ENABLED
               value: "true"
             - name: 'KC_CACHE'
@@ -126,6 +138,8 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: https
+              containerPort: 8443
             - name: jgroups
               containerPort: 7800
             - name: jgroups-fd
@@ -150,6 +164,10 @@ spec:
               port: 9000
             periodSeconds: 10
             failureThreshold: 3
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/x509/https
+              readOnly: true
           resources:
             limits:
               cpu: 2000m
@@ -157,6 +175,10 @@ spec:
             requests:
               cpu: 500m
               memory: 1700Mi
+      volumes:
+        - name: tls
+          secret:
+            secretName: keycloak-tls
 ---
 # Keep at least one Keycloak replica running through node drains
 apiVersion: policy/v1

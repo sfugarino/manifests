@@ -47,6 +47,23 @@ kubectl -n rabbitmq-system get secret rabbitmqcluster-default-user -o jsonpath='
 
 Apps in the cluster can read the same secret (`username`, `password`, `host`, `port`).
 
+## Sign-in through Keycloak (2026-12-23)
+
+The management UI (`https://rabbitmq.home.arpa`) has a Keycloak login (realm `homelab`, client `rabbitmq-management`). The plugin
+`rabbitmq_auth_backend_oauth2` is enabled and `rabbitmqcluster.yaml` carries the `auth_oauth2.*` and `management.oauth_*` settings. The settings
+use Keycloak's **HTTPS** address, `https://10.0.0.236:8443`, because the plugin refuses a plain-HTTP issuer. RabbitMQ checks Keycloak's
+certificate against the private CA, which is mounted from the ConfigMap `homelab-ca` (created by hand, public certificate only):
+
+```bash
+kubectl -n rabbitmq-system create configmap homelab-ca --from-file=ca.crt=<(kubectl -n cert-manager get secret homelab-ca -o jsonpath='{.data.tls\.crt}' | base64 -d)
+```
+
+The Keycloak user `sam` holds the realm role `rabbitmq-admin`, which gives the administrator tag and full permissions in the UI; other Keycloak users get
+no permissions. Applications are unaffected: `auth_backends` lists the OAuth backend first and the internal one second, so AMQP clients still log in with their
+usual user and password, and the UI's local login still works (`management.oauth_disable_basic_auth = false`). If Keycloak is down, use the local
+login. After changing the plugin list the broker needs a restart (delete the pod), because it drops auth backends whose plugin was disabled at boot.
+Definitions were exported before the change (`rabbitmqctl export_definitions`); the broker held one user and no queues.
+
 ## Scheduling and storage
 
 - The pod only runs on nodes labelled `rabbitmq=true` (currently `turing-two`). Label a node to move it:

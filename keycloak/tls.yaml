@@ -1,0 +1,22 @@
+# TLS certificate for Keycloak's HTTPS port (8443), issued by the cluster's private CA (see ../cert-manager/).
+# Only the RabbitMQ management UI uses HTTPS: its OAuth 2 plugin refuses a plain-HTTP issuer. Every other client
+# still uses http://10.0.0.236:8080. Keycloak serves both. The Secret keycloak-tls is mounted into the pods.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: keycloak-tls
+  namespace: keycloak
+spec:
+  secretName: keycloak-tls
+  issuerRef:
+    name: homelab-ca
+    kind: ClusterIssuer
+  commonName: keycloak
+  ipAddresses:
+    - 10.0.0.236
+  dnsNames:
+    - keycloak
+    - keycloak.keycloak.svc
+    - keycloak.keycloak.svc.cluster.local
+  duration: 2160h     # 90 days
+  renewBefore: 360h
