@@ -50,6 +50,12 @@ OpenSearch pod. The initial admin password must meet OpenSearch's complexity rul
   (`.plugin-cache`), so a restart needs GitHub only the first time. The first start needs access to `github.com`. When the image
   tag changes, change `V` in the init script to the matching release, or the pod won't start. OpenRAG's own image is OpenSearch
   3.8.0, which is why it isn't used here: the data is 3.10.1 and can't be downgraded.
+- **OpenRAG sign-in to OpenSearch (`openrag-auth.sh`).** OpenRAG's backend signs a JWT for each request, and Langflow passes it to
+  OpenSearch. OpenRAG's own image adds an OpenID auth domain for this when it starts; the stock image doesn't, so every Langflow
+  call returned `401` and the chat showed "Connection error". `openrag-auth.sh` downloads the live security config, adds
+  `openid_auth_domain` (it fetches the keys from `http://openrag-openrag-backend.openrag.svc.cluster.local:8000/.well-known/openid-configuration`)
+  and uploads only the `config` type. The setting lives in the `.opendistro_security` index on the data volume, not in git, so run
+  the script again if that volume is ever wiped. `admin` basic login (and Dashboards) is unchanged.
 - **Single node and replicas.** Indices that OpenRAG creates with replicas stay yellow on one node. `openrag_dls_principals` was
   set to `number_of_replicas: 0` by hand; check `_cat/indices` after onboarding.
 - **Demo accounts.** On 2026-12-24 the demo users `anomalyadmin`, `kibanaro`, `logstash`, `readall` and `snapshotrestore` were deleted

@@ -58,7 +58,8 @@ kubectl apply -f sso.yaml
 - **`securityContext: {}`**: the Langflow image starts as root and drops to uid 1000 itself, so pinning `runAsUser` made it
   crash with `PermissionError ... os.setgid`.
 - **Changed in the chart:** `templates/backend/deployment.yaml` now takes `backend.extraEnv`, which `values.yaml` uses to set
-  `OPENSEARCH_NODE_COUNT_CHECK_ENABLED=false`. Without it the backend waits for a three-node OpenSearch, never finishes starting
+  `OPENSEARCH_NODE_COUNT_CHECK_ENABLED=false`. It also sets `OPENRAG_OPENSEARCH_NUMBER_OF_REPLICAS=0` (default 2): OpenRAG creates its indices with two replicas and resets
+  them at every start, which leaves the one-node cluster yellow. Without it the backend waits for a three-node OpenSearch, never finishes starting
   and gets restarted by its probe. `templates/storage/data-pvc.yaml` now checks `persistence.data.enabled` (it checked
   `persistence.config.enabled`), so the unused data volume can be switched off.
 

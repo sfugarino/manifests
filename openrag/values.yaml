@@ -176,6 +176,7 @@ backend:
   # waits for three data nodes, three managers and three coordinating nodes unless the check is switched off.
   extraEnv:
     - { name: OPENSEARCH_NODE_COUNT_CHECK_ENABLED, value: "false" }
+    - { name: OPENRAG_OPENSEARCH_NUMBER_OF_REPLICAS, value: "0" }   # default 2; one node can only hold 0, and the backend resets it at start
   logFormat: "json"                       # json or text
   logLevel: "INFO"                        # DEBUG, INFO, WARNING, ERROR
   serviceName: "openrag"
