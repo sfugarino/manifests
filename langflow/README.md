@@ -2,13 +2,14 @@
 
 [Langflow](https://github.com/langflow-ai/langflow) (a visual builder for LLM flows) from its Helm chart, with an
 external PostgreSQL database and Longhorn volumes. **Nothing is running.** As of 2026-12-23 the `langflow` namespace
-holds no pods, Services, PVCs or Helm release, only the Secret `postgres-secret` (228 days old). The OpenRAG chart
+holds no pods, Services, PVCs or Helm release, only the Secret `postgres-secret` (created 228 days ago, password replaced 2026-12-24). The OpenRAG chart
 in `../openrag/` also bundles its own Langflow; this directory is the standalone attempt.
 
-> **The password was exposed.** The Secret's password used to be committed in `postgres-secret.yaml`, in a public
-> repo, and is the same password that was reused elsewhere. The file is now git-ignored and replaced by
-> `postgres-secret.example.yaml`, but the old value is still in the live Secret in the namespace. Set a new random
-> one before using it.
+> **The old password was exposed and has been replaced.** It used to be committed in `postgres-secret.yaml` in a public
+> repo, and was reused elsewhere. On 2026-12-24 the live Secret `postgres-secret` got a new random password (48 hex
+> characters), so the exposed value no longer matches anything here. Nothing uses the Secret yet, because there is no
+> database. The file is git-ignored, and `postgres-secret.example.yaml` is the template. The old value is still in
+> GitHub's cached history; see the root `README.md`'s Secrets section.
 
 ## Files
 
@@ -43,7 +44,7 @@ in `../openrag/` also bundles its own Langflow; this directory is the standalone
 ```bash
 kubectl create namespace langflow
 kubectl apply -f pvc.yaml
-kubectl apply -f postgres-secret.yaml            # your copy of the example, with a real password
+kubectl apply -f postgres-secret.yaml            # your local copy (git-ignored); the live Secret already has a new password
 helm repo add langflow https://langflow-ai.github.io/langflow-helm-charts
 helm upgrade --install langflow langflow/langflow-ide -n langflow -f values.yaml
 ```
@@ -51,8 +52,12 @@ helm upgrade --install langflow langflow/langflow-ide -n langflow -f values.yaml
 The chart name and repo are from Langflow's published charts and weren't confirmed here; check
 `helm search repo langflow` first. This has not been run against the current cluster.
 
-## Checked (2026-12-23)
+## Checked (2026-12-23, password 2026-12-24)
 
 - The `langflow` namespace has one Secret and no workloads, volumes or Helm release.
+- The Secret's password is new (random, 48 characters) and no longer contains the old exposed value. The local
+  `postgres-secret.yaml` holds the new one. Read it with
+  `kubectl -n langflow get secret postgres-secret -o jsonpath='{.data.password}' | base64 -d`. If you create the
+  database, give the `langflow` role this password.
 - The node `turing-seven` doesn't exist, and Keycloak's Postgres has no `langflow-db` database.
 - Not checked: the Helm chart name or version.
