@@ -37,6 +37,17 @@ kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.pas
 
 If you've changed the admin password, that Secret may be out of date; Argo CD recommends deleting it once you have.
 
+## Sign-in through Keycloak (2026-12-23)
+
+The login page has a "Log in via Keycloak" button (realm `homelab`, client `argocd`, with PKCE). It was set up by hand on the
+running install, so nothing in this repo creates it:
+
+- `argocd-cm`: `url: https://10.0.0.251` and an `oidc.config` that points at `http://10.0.0.236:8080/realms/homelab`. The client secret is
+  referenced as `$oidc.keycloak.clientSecret`, a key in the Secret `argocd-secret`.
+- `argocd-rbac-cm`: `g, admin@localhost, role:admin` (the Keycloak user `sam`) and an empty `policy.default`, so no other Keycloak user gets in.
+- The local `admin` account still works as a way back in. If the install is redone, these three settings have to be redone too.
+
+
 ## Installing it from scratch
 
 The standard install, pinned to the version running here:

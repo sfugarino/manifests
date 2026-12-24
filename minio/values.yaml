@@ -76,3 +76,16 @@ affinity:
               homelab/stateful-app: "true"
           topologyKey: kubernetes.io/hostname
 
+# Sign-in through Keycloak (realm "homelab", client "minio"), since 2026-12-23. The client id and secret are in the Secret
+# minio-oidc (created by hand, not in git). The Keycloak group "consoleAdmin" supplies the MinIO policy of the same name through the
+# "policy" claim, so only members of that group (currently the user "sam") get in. The root login still works.
+oidc:
+  enabled: true
+  configUrl: "http://10.0.0.236:8080/realms/homelab/.well-known/openid-configuration"
+  existingClientSecretName: minio-oidc
+  existingClientIdKey: client-id
+  existingClientSecretKey: client-secret
+  claimName: "policy"
+  scopes: "openid,profile,email"
+  redirectUri: "http://10.0.0.249:9001/oauth_callback"
+  displayName: "Keycloak"

@@ -22,6 +22,13 @@ This folder contains Kubernetes and Helm manifests to deploy MinIO in standalone
 - `examples/MinioS3Demo`, `minio.sln`: a small .NET S3 client example.
 - `minio.html`, `console.png`: an older install guide and a console screenshot.
 
+## Sign-in through Keycloak (2026-12-23)
+
+The console (`http://10.0.0.249:9001`) offers a "Keycloak" button (realm `homelab`, client `minio`), configured by the `oidc` block in
+`values.yaml`. The client id and secret are in the Secret `minio-oidc` (created by hand, not in git). MinIO takes the user's permissions
+from the `policy` claim, which Keycloak fills with the user's **group names**: the group `consoleAdmin` (member: `sam`) gives the MinIO
+policy `consoleAdmin`, and a Keycloak user in no such group is refused. The root login still works as a way back in.
+
 ## Prerequisites
 
 - A running k3s cluster.

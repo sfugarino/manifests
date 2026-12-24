@@ -44,6 +44,14 @@ cluster does.
 
 `.gitignore` covers `unseal-keys*` and `base64`. Never commit them.
 
+## Sign-in through Keycloak (2026-12-23)
+
+The UI (`http://10.0.0.241:8200`) accepts **Method: OIDC** (role `default`, leave it blank) against Keycloak realm `homelab`, client `vault`. The
+settings live inside Vault, not in Helm: the `oidc` auth method, the policy `sso-admin` (full access, the same reach as the root token) and the role
+`default`, which only admits the Keycloak user whose email is `admin@localhost` (`sam`) and gives a token for 8 hours. They were written with the root
+token, whose client secret was passed over stdin. The root token and unseal keys keep working, and they are the way back in if Keycloak is down.
+Command line: `vault login -method=oidc role=default` (the redirect `http://localhost:8250/oidc/callback` is allowed).
+
 ## What is deployed
 
 | Item | Value |
