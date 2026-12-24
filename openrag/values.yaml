@@ -147,7 +147,7 @@ langflow:
   # (SSRF protection), which includes this cluster's Services, so the ones its components call are allowed by name.
   extraEnv:
     - name: LANGFLOW_SSRF_ALLOWED_HOSTS
-      value: "localhost,127.0.0.1,host.docker.internal,ollama.ollama.svc.cluster.local,docling-serve.docling.svc.cluster.local,opensearch-cluster-master.opensearch.svc.cluster.local"
+      value: "localhost,127.0.0.1,host.docker.internal,ollama.ollama.svc.cluster.local,docling-serve.docling.svc.cluster.local,opensearch-cluster-master.opensearch.svc.cluster.local,openrag-openrag-backend.openrag.svc.cluster.local"
 
 # ============================================================================
 # OpenRAG Backend Configuration
@@ -177,6 +177,7 @@ backend:
   extraEnv:
     - { name: OPENSEARCH_NODE_COUNT_CHECK_ENABLED, value: "false" }
     - { name: OPENRAG_OPENSEARCH_NUMBER_OF_REPLICAS, value: "0" }   # default 2; one node can only hold 0, and the backend resets it at start
+    - { name: OPENRAG_BACKEND_INTERNAL_URL, value: "http://openrag-openrag-backend.openrag.svc.cluster.local:8000" }   # default http://openrag-backend:8000 (compose name); Langflow calls the LLM proxy and OpenSearch fetches signing keys here
   logFormat: "json"                       # json or text
   logLevel: "INFO"                        # DEBUG, INFO, WARNING, ERROR
   serviceName: "openrag"

@@ -54,11 +54,13 @@ kubectl apply -f sso.yaml
 - **Langflow SSRF allow-list:** Langflow refuses to call hostnames that resolve to private addresses, which includes every Service
   in this cluster (`Hostname ollama.ollama.svc.cluster.local resolves to blocked IP address(es)`, so no Ollama models were listed).
   `langflow.extraEnv` (added to `templates/langflow/deployment.yaml`) sets `LANGFLOW_SSRF_ALLOWED_HOSTS` to the Ollama, Docling and
-  OpenSearch Service names. A new in-cluster URL needs adding there.
+  OpenSearch and backend Service names. A new in-cluster URL needs adding there.
 - **`securityContext: {}`**: the Langflow image starts as root and drops to uid 1000 itself, so pinning `runAsUser` made it
   crash with `PermissionError ... os.setgid`.
 - **Changed in the chart:** `templates/backend/deployment.yaml` now takes `backend.extraEnv`, which `values.yaml` uses to set
-  `OPENSEARCH_NODE_COUNT_CHECK_ENABLED=false`. It also sets `OPENRAG_OPENSEARCH_NUMBER_OF_REPLICAS=0` (default 2): OpenRAG creates its indices with two replicas and resets
+  `OPENSEARCH_NODE_COUNT_CHECK_ENABLED=false`. It sets `OPENRAG_BACKEND_INTERNAL_URL` to the real Service name: the default is the docker-compose name `openrag-backend`, which doesn't
+  resolve here, so Langflow's "OpenRAG LLM" component failed with `Name or service not known` (shown as "Connection error" in the chat).
+  It also sets `OPENRAG_OPENSEARCH_NUMBER_OF_REPLICAS=0` (default 2): OpenRAG creates its indices with two replicas and resets
   them at every start, which leaves the one-node cluster yellow. Without it the backend waits for a three-node OpenSearch, never finishes starting
   and gets restarted by its probe. `templates/storage/data-pvc.yaml` now checks `persistence.data.enabled` (it checked
   `persistence.config.enabled`), so the unused data volume can be switched off.
