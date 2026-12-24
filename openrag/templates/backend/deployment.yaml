@@ -59,7 +59,7 @@ spec:
 
               mkdir -p "$DOCS_DIR"
 
-              if [ -z "$(ls -A "$DOCS_DIR" 2>/dev/null)" ]; then
+              if [ -z "$(ls -A "$DOCS_DIR" 2>/dev/null | grep -v "^lost+found$")" ]; then
                 echo "Loading default documents from ${OWNER}/${REPO}@${GIT_REF}/${REPO_PATH} ..."
 
                 download_with_retry() {

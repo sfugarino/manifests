@@ -194,7 +194,7 @@ backend:
       accessMode: ReadWriteOnce
       size: 10Gi
       mountPath: /app/openrag-documents
-      loadDefaults: false                       # Load default documents on first deployment
+      loadDefaults: true                        # Load default documents on first deployment (they only download while the volume is empty)
       git:
         enabled: true
         owner: langflow-ai
@@ -206,7 +206,6 @@ backend:
         files:
           - docling.pdf
           - ibm_anthropic.pdf
-          - openrag-documentation.pdf
           - warmup_ocr.pdf
     keys:
       enabled: true
@@ -243,7 +242,7 @@ backend:
   # Feature flags
   features:
     disableIngestWithLangflow: false      # Set true to use traditional processor instead of Langflow
-    ingestSampleData: false               # Set true to ingest sample data on startup
+    ingestSampleData: true                # Set true to ingest sample data on startup
 
   # Langflow public URL (for UI links to Langflow)
   langflowPublicUrl: "http://openrag-openrag-langflow.openrag.svc.cluster.local:7860"                   # e.g., "https://langflow.example.com"

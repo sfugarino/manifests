@@ -45,7 +45,7 @@ kubectl apply -f sso.yaml
 - **Langflow on** (`langflow.enabled: true`, `flows.loadDefaults: true`): the flows come from GitHub on first start. The old
   standalone Langflow (`../langflow/`) is a separate thing.
 - **Storage:** every PVC uses `longhorn`, ReadWriteOnce (the NFS classes and ReadWriteMany don't exist here). Documents 10Gi,
-  Langflow 5Gi, config and keys 1Gi each. The chart's `data` volume is off (`backend.persistence.data.enabled: false`): no pod mounted it. The default sample documents and sample ingestion are off.
+  Langflow 5Gi, config and keys 1Gi each. The chart's `data` volume is off (`backend.persistence.data.enabled: false`): no pod mounted it. The sample documents are on (`loadDefaults: true`, `ingestSampleData: true`).
 - **Placement:** all pods on `turing-four` instead of `turing-six`, because the backend and Langflow share a ReadWriteOnce
   volume and `turing-six` is busy with the GPU services.
 - **Limits:** backend and Langflow have a 4Gi memory limit (they were 16Gi and 8Gi).
@@ -72,6 +72,19 @@ kubectl apply -f sso.yaml
 - **The Langflow secret key must be a Fernet key.** A hex string makes Langflow log `Fernet key must be 32 url-safe base64-encoded bytes`.
 - **The first start is slow:** the Langflow image is about 1 GB, and the backend waits for Langflow and OpenSearch.
 - **Cookies:** if sign-in loops (`ERR_TOO_MANY_REDIRECTS`), clear cookies for `10.0.0.236` and `10.0.0.203`, or use a private window.
+- **Empty knowledge base ("Model call limits exceeded: run limit (15/15)"):** with no documents, the agent calls its search tool
+  again and again until it hits its limit of 15 model calls. Add documents first. The three sample PDFs (`docling.pdf`,
+  `ibm_anthropic.pdf`, `warmup_ocr.pdf`) are downloaded into the documents volume on first start, but OpenRAG only ingests them
+  during onboarding. To ingest later, from inside the cluster:
+  `kubectl -n openrag exec deploy/openrag-openrag-backend -c backend -- python3 -c 'import urllib.request,json;print(urllib.request.urlopen(urllib.request.Request("http://localhost:8000/upload_path",data=json.dumps({"path":"/app/openrag-documents"}).encode(),headers={"Content-Type":"application/json"})).read())'`
+  (this works because OpenRAG is in no-auth mode; check progress at `/tasks/<task_id>`). `warmup_ocr.pdf` always fails with "No text
+  content could be extracted": it is an image-only OCR warm-up file. `openrag-documentation.pdf` is gone from upstream, so the
+  chart's file list no longer has it. The download init container ignores the volume's `lost+found` directory (a fresh Longhorn
+  volume has one, and it used to make the container think the folder was full).
+- **The language model is chosen in OpenRAG's Settings** and is stored in the config volume, so it overrides `appConfig` in
+  `values.yaml`. It was set to `qwen3.5:2b` by the onboarding screen, and that 2B model got stuck in repetition loops that kept the
+  GPU busy for minutes. It is now `qwen3.8:latest` (changed in `/app/config/config.yaml` on the volume). Ollama starts one
+  `llama-server` per loaded model, so a chat plus its embedding model is always two processes.
 - **A 17 GB chat model on the Jetson is slow**, and Ollama may need to load or swap it. `qwen3.5:2b` is faster but weaker at tool use.
   Change the model in the OpenRAG settings page, or `appConfig.agent.llmModel` in `values.yaml`.
 - **Old credentials:** `values.yaml` used to hold passwords and an API key in a public repo. They were removed and the history cleaned,
