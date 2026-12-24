@@ -24,3 +24,44 @@ extraEnvs:
       secretKeyRef: { name: opensearch-admin, key: password }
 service:
   type: ClusterIP
+
+# OpenRAG stores vectors with the `jvector` k-NN engine. The stock image doesn't have it ("Invalid engine: jvector"), so
+# this init container swaps the stock knn and neural-search plugins for the jvector builds, the same swap OpenRAG's own
+# image makes (it ships OpenSearch 3.8.0; this keeps 3.10.1 so existing data stays readable). The patched plugins
+# directory goes in an emptyDir mounted over the real one. Downloads are cached on the data volume.
+# When the image tag changes, change `V` below (and the image) to the matching release.
+extraVolumes:
+  - name: plugins
+    emptyDir: {}
+extraVolumeMounts:
+  - name: plugins
+    mountPath: /usr/share/opensearch/plugins
+extraInitContainers:
+  - name: jvector-plugins
+    image: opensearchproject/opensearch:3.10.1
+    command: ["/bin/bash", "-ec"]
+    args:
+      - |
+        V=3.10.1.0
+        P=/work/plugins
+        CACHE=/usr/share/opensearch/data/.plugin-cache/$V
+        mkdir -p "$CACHE"
+        cp -r /usr/share/opensearch/plugins/. "$P"/
+        rm -rf "$P/opensearch-knn" "$P/opensearch-neural-search"
+        if [ ! -f "$CACHE/jvector.zip" ]; then
+          curl -fsSL "https://github.com/opensearch-project/opensearch-jvector/releases/download/$V/artifacts.tar.gz" | tar zx -C "$CACHE"
+          cp "$CACHE/repository/org/opensearch/plugin/opensearch-jvector-plugin/$V/opensearch-jvector-plugin-$V.zip" "$CACHE/jvector.zip"
+        fi
+        [ -f "$CACHE/neural.zip" ] || curl -fsSL -o "$CACHE/neural.zip" "https://github.com/IBM/neural-search-jvector/releases/download/$V/opensearch-neural-search-jvector-$V.zip"
+        for z in jvector neural; do
+          d=$(mktemp -d); (cd "$d" && /usr/share/opensearch/jdk/bin/jar xf "$CACHE/$z.zip")
+          name=$(sed -n 's/^name=//p' "$d/plugin-descriptor.properties")
+          echo "installing $name from $z.zip"
+          mv "$d" "$P/$name"
+        done
+        ls "$P"
+    volumeMounts:
+      - name: plugins
+        mountPath: /work/plugins
+      - name: opensearch-cluster-master
+        mountPath: /usr/share/opensearch/data

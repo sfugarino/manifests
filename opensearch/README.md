@@ -42,6 +42,16 @@ OpenSearch pod. The initial admin password must meet OpenSearch's complexity rul
 
 ## Known gaps
 
+- **jvector plugin (needed by OpenRAG).** OpenRAG creates its `documents` index with the `jvector` k-NN engine, which the stock image
+  doesn't have: onboarding failed with `Invalid engine: jvector` ("Failed to initialize OpenSearch index after onboarding").
+  `values.yaml` now has an init container that swaps the `opensearch-knn` and `opensearch-neural-search` plugins for the jvector builds
+  (`opensearch-project/opensearch-jvector` and `IBM/neural-search-jvector`, release `3.10.1.0`), the same swap OpenRAG's own image
+  makes. It copies the plugins directory into an emptyDir mounted over the real one, and caches the downloads on the data volume
+  (`.plugin-cache`), so a restart needs GitHub only the first time. The first start needs access to `github.com`. When the image
+  tag changes, change `V` in the init script to the matching release, or the pod won't start. OpenRAG's own image is OpenSearch
+  3.8.0, which is why it isn't used here: the data is 3.10.1 and can't be downgraded.
+- **Single node and replicas.** Indices that OpenRAG creates with replicas stay yellow on one node. `openrag_dls_principals` was
+  set to `number_of_replicas: 0` by hand; check `_cat/indices` after onboarding.
 - **Demo accounts.** On 2026-12-24 the demo users `anomalyadmin`, `kibanaro`, `logstash`, `readall` and `snapshotrestore` were deleted
   with `DELETE /_plugins/_security/api/internalusers/<name>` as `admin`. `kibanaserver` is a reserved resource, so the API refuses to
   delete or change it. Its password was replaced with a random one instead: download the live config with
