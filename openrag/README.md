@@ -51,6 +51,10 @@ kubectl apply -f sso.yaml
 - **Limits:** backend and Langflow have a 4Gi memory limit (they were 16Gi and 8Gi).
 - **Models:** agent and embeddings use the local Ollama (`ollama.ollama.svc`), not Anthropic and OpenAI.
 - **Services:** the frontend and Langflow are ClusterIP; the Ingress stays off.
+- **Langflow SSRF allow-list:** Langflow refuses to call hostnames that resolve to private addresses, which includes every Service
+  in this cluster (`Hostname ollama.ollama.svc.cluster.local resolves to blocked IP address(es)`, so no Ollama models were listed).
+  `langflow.extraEnv` (added to `templates/langflow/deployment.yaml`) sets `LANGFLOW_SSRF_ALLOWED_HOSTS` to the Ollama, Docling and
+  OpenSearch Service names. A new in-cluster URL needs adding there.
 - **`securityContext: {}`**: the Langflow image starts as root and drops to uid 1000 itself, so pinning `runAsUser` made it
   crash with `PermissionError ... os.setgid`.
 - **Changed in the chart:** `templates/backend/deployment.yaml` now takes `backend.extraEnv`, which `values.yaml` uses to set

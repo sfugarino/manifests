@@ -143,6 +143,12 @@ langflow:
     type: ClusterIP
     port: 7860
 
+  # Extra environment variables (added to this chart for this cluster). Langflow blocks requests to private addresses
+  # (SSRF protection), which includes this cluster's Services, so the ones its components call are allowed by name.
+  extraEnv:
+    - name: LANGFLOW_SSRF_ALLOWED_HOSTS
+      value: "localhost,127.0.0.1,host.docker.internal,ollama.ollama.svc.cluster.local,docling-serve.docling.svc.cluster.local,opensearch-cluster-master.opensearch.svc.cluster.local"
+
 # ============================================================================
 # OpenRAG Backend Configuration
 # ============================================================================

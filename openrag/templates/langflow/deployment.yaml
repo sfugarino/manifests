@@ -122,6 +122,9 @@ spec:
               protocol: TCP
 
           env:
+            {{- range .Values.langflow.extraEnv }}
+            - {{- toYaml . | nindent 14 }}
+            {{- end }}
             # Langflow core settings
             - name: LANGFLOW_LOAD_FLOWS_PATH
               value: {{ .Values.langflow.persistence.mountPath }}/{{ .Values.langflow.persistence.flowsSubPath }}
