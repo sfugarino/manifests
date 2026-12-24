@@ -1,41 +1,19 @@
-#
-# Number of replicas
+# Docling Serve on the CPU image (ghcr.io/docling-project/docling-serve-cpu, arm64 and amd64), for OpenRAG
+# (../openrag/). ClusterIP only: OpenRAG reaches it at docling-serve.docling.svc:5001. The two GPU boards are busy
+# with TensorFold, Ollama and ComfyUI, so the CPU image runs on a stateful node.
 replicaCount: 1
-
-# Service configuration
 service:
-  type: LoadBalancer
-
-
-# Scratch storage configuration
-# Docling-serve uses /tmp/docling for temporary document processing
-# Models are pre-baked into the container image
+  type: ClusterIP
+resources:
+  requests: { cpu: 500m, memory: 2Gi }
+  limits: { cpu: "4", memory: 6Gi }
 scratch:
-  # Enable persistent volume for scratch space
-  # Set to true if you want results to persist across pod restarts
   persistent: true
-
-  # PVC configuration (when persistent: true)
   pvc:
-    # Storage class for PVC. Empty string "" uses cluster default storage class
-    # Set to "-" to disable dynamic provisioning
     storageClass: "longhorn"
-
-# Node selector for pod assignment
-nodeSelector: 
-  kubernetes.io/hostname: turing-seven
-
-
-# Core environment variables for docling-serve
-# See docs/configuration.md for complete reference
+    size: 10Gi
+nodeSelector:
+  kubernetes.io/hostname: dragon-two
 env:
-
-  # Docling-serve application configuration
-  # Disable Gradio UI by default (API-only focus)
-  # Set to "true" to enable the web UI at /ui
-  enableUI: "true"
-
-  # Device selection: "cpu" or "cuda" (for GPU)
-  # For GPU support, see examples/values-gpu.yaml
-  device: "cuda"
-
+  enableUI: "true"     # reachable only inside the cluster
+  device: "cpu"

@@ -1,0 +1,93 @@
+# OpenRAG sign-in: the OpenRAG frontend has no Keycloak support (its own OAuth is for Google Drive and OneDrive
+# connectors), so an oauth2-proxy sits in front, takes the LAN address (http://10.0.0.203) and forwards to the chart's
+# frontend Service (ClusterIP). Same pattern as ../redis/portal.yaml.
+# - Keycloak realm "homelab", client "openrag" (see ../keycloak/README.md).
+# - Secret oauth2-proxy (client-secret, cookie-secret) in this namespace is created by hand, not in git.
+# - Only the emails in the ConfigMap get in. Not part of the Helm chart: apply with kubectl.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oauth2-proxy-allowed-emails
+  namespace: openrag
+data:
+  allowed-emails.txt: |
+    admin@localhost
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy
+  namespace: openrag
+  labels:
+    app: oauth2-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - { key: kubernetes.io/hostname, operator: NotIn, values: [latte-panda] }
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+        args:
+        - --http-address=0.0.0.0:4180
+        - --provider=keycloak-oidc
+        - --oidc-issuer-url=http://10.0.0.236:8080/realms/homelab
+        - --client-id=openrag
+        - --code-challenge-method=S256
+        - --redirect-url=http://10.0.0.203/oauth2/callback
+        - --upstream=http://openrag-openrag-frontend.openrag.svc:3000
+        - --scope=openid email profile
+        - --email-domain=*
+        - --authenticated-emails-file=/etc/oauth2-proxy/allowed-emails.txt
+        - --cookie-name=_oauth2_openrag
+        - --cookie-secure=false          # the LAN uses plain HTTP
+        - --cookie-expire=12h
+        - --skip-provider-button=true
+        - --pass-user-headers=false
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy, key: client-secret } }
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy, key: cookie-secret } }
+        ports:
+        - { name: http, containerPort: 4180 }
+        readinessProbe:
+          httpGet: { path: /ping, port: http }
+        livenessProbe:
+          httpGet: { path: /ping, port: http }
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        volumeMounts:
+        - { name: allowed, mountPath: /etc/oauth2-proxy }
+      volumes:
+      - name: allowed
+        configMap:
+          name: oauth2-proxy-allowed-emails
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openrag
+  namespace: openrag
+  annotations:
+    metallb.io/loadBalancerIPs: 10.0.0.203
+spec:
+  type: LoadBalancer
+  selector:
+    app: oauth2-proxy
+  ports:
+  - name: http
+    port: 80
+    targetPort: http

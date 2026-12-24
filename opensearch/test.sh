@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
-
-curl -XGET https://192.168.1.117:9200 -u "admin:$OPENSEARCH_PASSWORD" --insecure
+# Cluster health from inside the pod (the Service is ClusterIP only; the certificate is the chart's demo one).
+kubectl -n opensearch exec opensearch-cluster-master-0 -c opensearch -- \
+  sh -c 'curl -sk -u "admin:$OPENSEARCH_INITIAL_ADMIN_PASSWORD" "https://localhost:9200/_cluster/health?pretty"'

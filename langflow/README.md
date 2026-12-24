@@ -4,7 +4,7 @@
 PostgreSQL and Longhorn volumes, and Keycloak sign-in through an oauth2-proxy.
 
 > **Not deployed.** It ran from 2026-12-24 and was removed the same day (Helm release uninstalled, the `langflow`
-> namespace deleted with its volumes; nothing of value was in them) in favour of trying OpenRAG (`../openrag/`), which
+> namespace deleted with its volumes; nothing of value was in them) in favour of OpenRAG (`../openrag/`, deployed the same day), which
 > bundles its own Langflow. The files here are tested and ready to redeploy. The Keycloak client `langflow` and the
 > address `10.0.0.203` are no longer used by anything.
 

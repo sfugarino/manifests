@@ -64,7 +64,7 @@ undo patch in the same README restores direct access.
 - **Not highly available.** One replica, one node, and `Recreate`: an update means a gap while the model reloads
   (the warm-up can take minutes).
 - **No authentication.** `networkpolicy.yaml` limits the proxy pods (what `10.0.0.246` points at) to the workstation
-  `10.0.0.226`, Open WebUI, ComfyUI, and Prometheus (metrics port only), and the `ollama` Service has
+  `10.0.0.226`, Open WebUI, ComfyUI, the `openrag` namespace (added 2026-12-24 for OpenRAG), and Prometheus (metrics port only), and the `ollama` Service has
   `externalTrafficPolicy: Local` so the policy sees real client addresses (added 2026-12-23; a pod in another namespace
   and a node were both blocked). The proxy runs on `latte-panda`, where policies are enforced; they are **not** enforced for
   pods on `turing-six` (the Jetson kernel lacks `xt_physdev`), so the `ollama` backend pod there stays open to other pods.

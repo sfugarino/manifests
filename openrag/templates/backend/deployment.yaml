@@ -132,6 +132,10 @@ spec:
               containerPort: 8000
               protocol: TCP
           env:
+            {{- range .Values.backend.extraEnv }}
+            - name: {{ .name }}
+              value: {{ .value | quote }}
+            {{- end }}
             # OpenSearch connection (external SaaS)
             - name: OPENSEARCH_HOST
               value: {{ .Values.global.opensearch.host | quote }}

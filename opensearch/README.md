@@ -1,62 +1,52 @@
-# OpenSearch (not deployed)
+# OpenSearch
 
-[OpenSearch](https://opensearch.org/) from its official Helm chart, with a LoadBalancer. **Nothing is running.**
-As of 2026-12-23 there is no `opensearch` namespace, pod, Service, PVC or Helm release. It was set up in March 2026 as
-the search backend for OpenRAG (`../openrag/values.yaml` expects it at
-`opensearch-cluster-master.opensearch.svc.cluster.local`). OpenSearch Dashboards, its web UI, is in
-`../opensearch-dashboards/`.
-
-> **Passwords.** The admin password used to be committed in this directory's files, in a public repo, and the
-> repo history was cleaned afterwards. Treat that password as exposed and don't reuse it. `values.yaml` now has a
-> `CHANGE-ME` placeholder, and `test.sh` reads `$OPENSEARCH_PASSWORD`.
+[OpenSearch](https://opensearch.org/) from its official Helm chart (3.11.0, OpenSearch 3.10.1), one node, as the search
+and vector store for OpenRAG (`../openrag/`). Deployed 2026-12-24 in namespace `opensearch`, reachable only inside the
+cluster at `opensearch-cluster-master.opensearch.svc:9200` over HTTPS (the chart's demo certificate), user `admin`.
+OpenSearch Dashboards, a web UI, is in `../opensearch-dashboards/` (not deployed).
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `values.yaml` | Chart values: cluster name `opensearch-cluster`, 1 replica, `singleNode: false`, listening on all addresses, a LoadBalancer Service, and the initial admin password as `OPENSEARCH_INITIAL_ADMIN_PASSWORD` |
-| `install.sh` | `helm upgrade --install opensearch opensearch/opensearch -f values.yaml -n opensearch --create-namespace` |
-| `test.sh` | A `curl` against `https://192.168.1.117:9200` as `admin` with `--insecure` |
+| `values.yaml` | Chart values: `singleNode: true`, a 1g heap in a 2Gi/3Gi memory request/limit, a 20Gi Longhorn volume, pinned to `turing-three`, `node.store.allow_mmap: false`, ClusterIP Service, the admin password from Secret `opensearch-admin` |
+| `install.sh` | Creates the Secret if missing (random password, never in a file) and runs `helm upgrade --install` |
+| `test.sh` | Cluster health, run from inside the pod |
 | `default-values.yaml` | The chart's defaults, for reference |
-| `../opensearch-dashboards/` | A vendored copy of the Dashboards chart (3.5.0) and a `secret.example.yaml` for its login and cookie |
+| `../opensearch-dashboards/` | A vendored copy of the Dashboards chart (3.5.0) and a `secret.example.yaml` |
 
 ## Deploy
 
 ```bash
 helm repo add opensearch https://opensearch-project.github.io/helm-charts
-read -rs OPENSEARCH_PASSWORD; export OPENSEARCH_PASSWORD       # type a strong password; it is not written to any file
-helm upgrade --install opensearch opensearch/opensearch -f values.yaml \
-  --set 'extraEnvs[0].value='"$OPENSEARCH_PASSWORD" -n opensearch --create-namespace
+./install.sh
+./test.sh
 ```
 
-`install.sh` runs the same command without the `--set`, so the pod would start with the `CHANGE-ME` placeholder.
+Read the admin password back with
+`kubectl -n opensearch get secret opensearch-admin -o jsonpath='{.data.password}' | base64 -d`. The OpenRAG chart gets the
+same password through its git-ignored `../openrag/secrets.yaml`, so after changing it update both and restart the
+OpenSearch pod. The initial admin password must meet OpenSearch's complexity rules (the generated one does).
 
-Better: keep the password out of the file by putting it in a Secret and passing it with `extraEnvs` and
-`valueFrom.secretKeyRef`. The initial admin password must meet OpenSearch's complexity rules (length, case, digits
-and a symbol), or the pod will fail to start.
+## Notes
 
-## Problems to fix first
+- **One node, so `singleNode: true`.** That skips OpenSearch's bootstrap checks and the index health is green. OpenRAG's
+  backend expects three nodes unless told otherwise; the OpenRAG values turn that check off (`../openrag/README.md`).
+- **`vm.max_map_count` is 65530** on the nodes (OpenSearch wants 262144). Rather than a privileged init container,
+  `node.store.allow_mmap: false` makes OpenSearch read its files normally, which is slower but needs no host change.
+- **Placement:** `turing-three` (16 GB). Its Longhorn volume has three replicas, but the pod is pinned to the node.
+- **The Service is ClusterIP**: the old values put a LoadBalancer on the LAN with only the admin login in front.
+  The security plugin and its demo certificate are on; no CA-signed certificate yet.
+- **The old admin password** was committed in this directory in a public repo, and the history was cleaned afterwards.
+  Treat it as exposed. The live password is new and random.
 
-- **`test.sh` uses an old address.** `192.168.1.117` isn't on the current network (`10.0.0.0/24`). Use the Service's
-  LoadBalancer address, once you have it, and a CA-signed certificate instead of `--insecure` (see
-  `../cert-manager/README.md`).
-- **The node setting.** OpenSearch needs `vm.max_map_count` of at least 262144 on the host. The chart's
-  `sysctlInit` is disabled by default, and these values don't enable it. Check the target node, or enable the init
-  container (it needs a privileged container).
-- **One replica with `singleNode: false`.** It works as a one-node cluster, but the chart is set up for three. A
-  single node can't keep replicas of its shards, so the index health shows yellow. Use `singleNode: true` for one node.
-- **Memory.** The default heap is 512 MB and the memory request is only 100Mi. Raise both together (the heap
-  should be about half of the memory limit).
-- **Storage.** The chart creates a persistent volume of 8Gi on the default StorageClass (`longhorn`). That is small
-  for vector indexes. Set `persistence.size`.
-- **The LoadBalancer is open to the LAN** on port 9200 with only the admin login in front of it, and it would
-  take an address from the MetalLB pool (see `../metallb/README.md`). Use a ClusterIP Service if only OpenRAG
-  connects.
-- **Unpinned chart.** `install.sh` has no `--version`. Pin one.
-- **Backups.** Longhorn has no backup target (see `../longhorn/README.md`); use OpenSearch snapshots to somewhere
-  off the cluster.
+## Known gaps
 
-## Checked (2026-12-23)
+- No backups: Longhorn has no backup target (`../longhorn/README.md`), and no OpenSearch snapshot repository is set up.
+  The documents OpenRAG ingests can be ingested again, but the index and any chat history are lost with the volume.
+- Not a cluster: one node can't keep replicas, and a node failure stops OpenRAG until the volume is reattached.
+- The chart's demo certificate is self-signed, and the OpenRAG backend connects without verifying it.
 
-- The `opensearch` namespace doesn't exist, and no OpenSearch workload or volume is in the cluster.
-- Not checked: the chart's current version, or `vm.max_map_count` on the nodes.
+## Checked (2026-12-24)
+
+- The pod is Running and the cluster health is green with one data node (`../openrag/` connects and creates its indices).

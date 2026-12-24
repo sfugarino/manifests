@@ -1,7 +1,7 @@
 # Ollama has no login, so only these clients may reach it through the LAN address 10.0.0.246
 # (the `ollama` Service selects the ollama-proxy pods, see README.md):
 #   - the workstation, 10.0.0.226 (reserved on the router). Add other LAN clients to the ipBlock list.
-#   - Open WebUI (embeddings, chat titles) and ComfyUI workflows
+#   - Open WebUI (embeddings, chat titles), ComfyUI workflows, and OpenRAG (every pod in the openrag namespace)
 #   - Prometheus, on the metrics port only
 # The `ollama` Service also needs `externalTrafficPolicy: Local`, so the policy sees real client addresses.
 #
@@ -32,6 +32,9 @@ spec:
           podSelector:
             matchLabels:
               app: comfyui
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openrag
       ports:
         - port: 11434
           protocol: TCP

@@ -15,7 +15,7 @@ global:
   # Image settings
   imageRegistry: "langflowai"
   imagePullPolicy: IfNotPresent
-  imageTag: "latest"                      # Override with specific version in production
+  imageTag: "0.8.2"                        # pinned (stable release, amd64 and arm64)
   imagePullSecrets: []
 
   # External OpenSearch SaaS connection (OpenSearch is NOT deployed by this chart)
@@ -47,7 +47,7 @@ global:
 # Langflow Configuration
 # ============================================================================
 langflow:
-  enabled: false
+  enabled: true
 
   image:
     repository: langflowai/openrag-langflow
@@ -63,21 +63,21 @@ langflow:
       memory: "1Gi"
     limits:
       cpu: "4"
-      memory: "8Gi"
+      memory: "4Gi"
 
   # Persistence for SQLite DB and flows
   persistence:
-    enabled: false
-    storageClass: "langflow-nfs-client"       
-    accessMode: ReadWriteMany
-    size: 10Gi
+    enabled: true
+    storageClass: "longhorn"       
+    accessMode: ReadWriteOnce
+    size: 5Gi
     mountPath: /app/data
     flowsSubPath: flows
     dbSubPath: langflow.db
 
   # Flow configuration (UUIDs for Langflow workflows)
   flows:
-    loadDefaults: false                        # Load default OpenRAG flows on first deployment
+    loadDefaults: true                         # Load default OpenRAG flows on first deployment
     git:
       enabled: true
       owner: langflow-ai
@@ -140,7 +140,7 @@ langflow:
 
   # Service configuration
   service:
-    type: LoadBalancer
+    type: ClusterIP
     port: 7860
 
 # ============================================================================
@@ -163,9 +163,13 @@ backend:
       memory: "2Gi"
     limits:
       cpu: "4"
-      memory: "16Gi"
+      memory: "4Gi"
 
   # Logging and Service
+  # Extra environment variables (added to this chart for this cluster). OpenSearch here is one node, but the backend
+  # waits for three data nodes, three managers and three coordinating nodes unless the check is switched off.
+  extraEnv:
+    - { name: OPENSEARCH_NODE_COUNT_CHECK_ENABLED, value: "false" }
   logFormat: "json"                       # json or text
   logLevel: "INFO"                        # DEBUG, INFO, WARNING, ERROR
   serviceName: "openrag"
@@ -178,11 +182,11 @@ backend:
   persistence:
     documents:
       enabled: true
-      storageClass: "openrag-document-nfs-client"
-      accessMode: ReadWriteMany
-      size: 50Gi
+      storageClass: "longhorn"
+      accessMode: ReadWriteOnce
+      size: 10Gi
       mountPath: /app/openrag-documents
-      loadDefaults: true                        # Load default documents on first deployment
+      loadDefaults: false                       # Load default documents on first deployment
       git:
         enabled: true
         owner: langflow-ai
@@ -198,20 +202,20 @@ backend:
           - warmup_ocr.pdf
     keys:
       enabled: true
-      storageClass: "openrag-keys-nfs-client"
-      accessMode: ReadWriteMany
+      storageClass: "longhorn"
+      accessMode: ReadWriteOnce
       size: 1Gi
       mountPath: /app/keys
     config:
       enabled: true
-      storageClass: "openrag-config-nfs-client"
-      accessMode: ReadWriteMany
+      storageClass: "longhorn"
+      accessMode: ReadWriteOnce
       size: 1Gi
       mountPath: /app/config
     data:
       enabled: true
-      storageClass: "openrag-data-nfs-client"
-      accessMode: ReadWriteMany
+      storageClass: "longhorn"
+      accessMode: ReadWriteOnce
       size: 10Gi
       mountPath: /app/data
 
@@ -231,10 +235,10 @@ backend:
   # Feature flags
   features:
     disableIngestWithLangflow: false      # Set true to use traditional processor instead of Langflow
-    ingestSampleData: true                # Set true to ingest sample data on startup
+    ingestSampleData: false               # Set true to ingest sample data on startup
 
   # Langflow public URL (for UI links to Langflow)
-  langflowPublicUrl: "http://langflow.langflow-service-backend.cluster.local:7860"                   # e.g., "https://langflow.example.com"
+  langflowPublicUrl: "http://openrag-openrag-langflow.openrag.svc.cluster.local:7860"                   # e.g., "https://langflow.example.com"
 
   # Webhook configuration for continuous ingestion
   webhook:
@@ -313,7 +317,7 @@ frontend:
 
   # Service configuration
   service:
-    type: LoadBalancer
+    type: ClusterIP
     port: 3000
 
 # ============================================================================
@@ -430,15 +434,15 @@ llmProviders:
 # ============================================================================
 appConfig:
   agent:
-    llmModel: "claude-sonnet-4-5-20250929"
-    llmProvider: "anthropic"
+    llmModel: "qwen3.8:latest"
+    llmProvider: "ollama"
     # System prompt can be customized here
     systemPrompt: ""                      # Leave empty to use default
   knowledge:
     chunkOverlap: 200
     chunkSize: 1000
-    embeddingModel: "text-embedding-3-large"
-    embeddingProvider: "openai"
+    embeddingModel: "nomic-embed-text:latest"
+    embeddingProvider: "ollama"
     ocr: false
     pictureDescriptions: false
     tableStructure: true
@@ -458,17 +462,15 @@ podSecurityContext:
   fsGroup: 1000
   runAsNonRoot: false
  
-securityContext:
-  allowPrivilegeEscalation: false
-  readOnlyRootFilesystem: false
-  runAsUser: 1000
-  runAsGroup: 1000
+# No container securityContext: the Langflow image starts as root and drops to uid/gid 1000 itself (langflow-entrypoint);
+# pinning runAsUser here made its os.setgid() fail with "Operation not permitted".
+securityContext: {}
 
 # ============================================================================
 # Node Placement
 # ============================================================================
-nodeSelector: 
-  kubernetes.io/hostname: turing-six
+nodeSelector:
+  kubernetes.io/hostname: turing-four   # backend and Langflow share a ReadWriteOnce volume, so they stay on one node
 
 tolerations: []
 

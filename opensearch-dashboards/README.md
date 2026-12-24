@@ -1,8 +1,7 @@
 # OpenSearch Dashboards (not deployed)
 
 The web UI for OpenSearch. This directory holds a **vendored copy of the Dashboards Helm chart** (version 3.5.0,
-`chart/`, with its own `chart/README.md`) and a template for its Secret. **Nothing is running**: there is no
-`opensearch` namespace, pod or release, and the OpenSearch server it connects to isn't deployed either (see
+`chart/`, with its own `chart/README.md`) and a template for its Secret. **Nothing is running**: no Dashboards pod or release exists. The OpenSearch server it would connect to is now deployed (one node, ClusterIP, see
 `../opensearch/README.md`). `../openrag/` also contains a Dashboards component; run only one of them.
 
 ## Files

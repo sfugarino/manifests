@@ -1,12 +1,26 @@
-singleNode: false
+# One OpenSearch node for OpenRAG (../openrag/). Reached inside the cluster only, at
+# opensearch-cluster-master.opensearch.svc:9200 over HTTPS (the chart's demo certificate) as user "admin".
+# The admin password is in Secret opensearch-admin (key password), created by hand, never in this file.
+singleNode: true          # one node: no replicas to place, so the index health is green, and the bootstrap checks are skipped
 replicas: 1
+clusterName: opensearch-cluster
 config:
   opensearch.yml: |-
     cluster.name: opensearch-cluster
     network.host: 0.0.0.0
+    # The nodes' vm.max_map_count is 65530 (OpenSearch wants 262144); without mmap the files are read normally.
+    node.store.allow_mmap: false
+opensearchJavaOpts: "-Xmx1g -Xms1g"
+resources:
+  requests: { cpu: 500m, memory: 2Gi }
+  limits: { memory: 3Gi }
+persistence:
+  size: 20Gi
+nodeSelector:
+  kubernetes.io/hostname: turing-three
 extraEnvs:
   - name: OPENSEARCH_INITIAL_ADMIN_PASSWORD
-    value: CHANGE-ME   # set the admin password; do not commit it
-
+    valueFrom:
+      secretKeyRef: { name: opensearch-admin, key: password }
 service:
-  type: LoadBalancer
+  type: ClusterIP

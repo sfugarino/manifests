@@ -1,35 +1,42 @@
-# Docling Serve (not deployed)
+# Docling Serve
 
-[Docling Serve](https://github.com/docling-project/docling-serve), an API that turns documents (PDF, Office files,
-images) into structured text. It is the document parser OpenRAG expects at
-`docling-serve.docling.svc.cluster.local:5001` (`../openrag/README.md`). **Nothing is running**: there is no `docling`
-namespace, pod, Service or Helm release.
+[Docling Serve](https://github.com/docling-project/docling-serve) (v1.9.0), an API that turns documents (PDF, Office files,
+images) into structured text. It is the document parser OpenRAG uses (`../openrag/README.md`). Deployed 2026-12-24 in
+namespace `docling`, reachable only inside the cluster at `docling-serve.docling.svc:5001`.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `values.yaml` | Helm values: 1 replica, LoadBalancer Service, a Longhorn volume for scratch space, device `cuda`, web UI enabled, pinned to the node `turing-seven` |
-| `install-server.sh` | `helm upgrade --install docling-serve extreme-structure/docling-serve --version 0.1.1 -f values.yaml -n docling --create-namespace` |
+| `values.yaml` | Helm values: the CPU image (`ghcr.io/docling-project/docling-serve-cpu`, arm64 and amd64), a 500m/2Gi request and 4 CPU / 6Gi limit, a 10Gi Longhorn scratch volume, pinned to `dragon-two`, web UI on, ClusterIP |
+| `install-server.sh` | `helm upgrade --install docling-serve extreme-structure/docling-serve --version 0.1.2 ...` |
 | `uninstall-server.sh` | `helm delete docling-serve -n docling` |
-| `gateway.yaml`, `route.yaml` | A Gateway (port 5001) and an HTTPRoute for `docling.example.com` to the service `docling-serve` |
-| `nfs-provisioner.sh`, `nfs-values.yaml` | An NFS provisioner for `192.168.1.75`. NFS isn't used in this cluster, and that address isn't on the current network. |
+| `gateway.yaml`, `route.yaml` | **Not applied.** A Gateway and HTTPRoute for `docling.example.com` (plain HTTP) |
+| `nfs-provisioner.sh`, `nfs-values.yaml` | **Not used.** An NFS provisioner for `192.168.1.75`, which isn't on this network |
 | `default-values.yaml` | The chart's defaults |
 
-## Problems to fix before deploying
+## Deploy
 
-- **The node doesn't exist.** The pod is pinned to `turing-seven`; the cluster has no such node. The GPU Jetsons are
-  `turing-five` and `turing-six` (see `../gpu/README.md`), and `device: "cuda"` needs one of them plus a GPU request
-  and the `nvidia` runtime. Check the chart's GPU example values; I haven't.
-- **The chart repo isn't recorded.** `install-server.sh` uses `extreme-structure/docling-serve`, but nothing says
-  which `helm repo add` URL provides it. Find it before running the script.
-- **Memory.** `turing-six`'s GPU memory is shared with TensorFold, Ollama and ComfyUI.
-- **The Gateway files use `example.com` and plain HTTP** on a new data plane with its own LoadBalancer address (see
-  `../nginx-gateway/README.md`). The Service is also a LoadBalancer, so choose one way in.
-- **No authentication**, and an `enableUI` web interface.
-- **Backups.** Longhorn has none; the scratch volume is disposable.
+```bash
+helm repo add extreme-structure https://x-tructure.github.io/helm-charts
+./install-server.sh
+```
 
-## Checked (2026-12-23)
+## Notes
 
-- The `docling` namespace and Helm release don't exist, and no node named `turing-seven` exists.
-- Not checked: the chart or image.
+- **CPU, not GPU.** The two Jetsons are busy with TensorFold, Ollama and ComfyUI, and the CPU image runs anywhere.
+  Document conversion is slow, especially with OCR; a large PDF can take minutes. The memory limit is 6Gi.
+- **Placement:** `dragon-two`, which has room. The first start pulls a large image and downloads models.
+- **No authentication**, and the `enableUI` interface is on, but the Service is ClusterIP so only pods in the cluster
+  reach it.
+- The chart is `extreme-structure/docling-serve` 0.1.2 (the cluster already had this Helm repo); 0.2.0 exists, untested.
+
+## Known gaps
+
+- The scratch volume is disposable, so nothing here needs a backup.
+- No NetworkPolicy: any pod in the cluster can use it.
+
+## Checked (2026-12-24)
+
+- The pod is Running and `/health` returns `{"status":"ok"}` from the OpenRAG backend pod.
+- Not checked: converting a real document, or how long it takes.
