@@ -45,7 +45,7 @@ kubectl apply -f sso.yaml
 - **Langflow on** (`langflow.enabled: true`, `flows.loadDefaults: true`): the flows come from GitHub on first start. The old
   standalone Langflow (`../langflow/`) is a separate thing.
 - **Storage:** every PVC uses `longhorn`, ReadWriteOnce (the NFS classes and ReadWriteMany don't exist here). Documents 10Gi,
-  Langflow 5Gi, data 10Gi, config and keys 1Gi each. The default sample documents and sample ingestion are off.
+  Langflow 5Gi, config and keys 1Gi each. The chart's `data` volume is off (`backend.persistence.data.enabled: false`): no pod mounted it. The default sample documents and sample ingestion are off.
 - **Placement:** all pods on `turing-four` instead of `turing-six`, because the backend and Langflow share a ReadWriteOnce
   volume and `turing-six` is busy with the GPU services.
 - **Limits:** backend and Langflow have a 4Gi memory limit (they were 16Gi and 8Gi).
@@ -55,7 +55,8 @@ kubectl apply -f sso.yaml
   crash with `PermissionError ... os.setgid`.
 - **Changed in the chart:** `templates/backend/deployment.yaml` now takes `backend.extraEnv`, which `values.yaml` uses to set
   `OPENSEARCH_NODE_COUNT_CHECK_ENABLED=false`. Without it the backend waits for a three-node OpenSearch, never finishes starting
-  and gets restarted by its probe.
+  and gets restarted by its probe. `templates/storage/data-pvc.yaml` now checks `persistence.data.enabled` (it checked
+  `persistence.config.enabled`), so the unused data volume can be switched off.
 
 ## Gotchas
 
