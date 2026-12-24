@@ -19,8 +19,8 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 - **A private registry without NFS** ([`docker-registry/`](docker-registry/)): `registry:3` on a Longhorn
   volume, pulled from every node through `localhost:30500`, with a per-namespace pull secret.
 - **One sign-in for the app UIs** ([`keycloak/`](keycloak/)): Open WebUI, Grafana, JupyterHub, Argo CD, MinIO, Vault,
-  RabbitMQ, TensorFold, the Redis portal and Langflow all use Keycloak. Apps that can't do OIDC sit behind an
-  oauth2-proxy ([`tensorfold/`](tensorfold/), [`redis/`](redis/), [`langflow/`](langflow/)).
+  RabbitMQ, TensorFold and the Redis portal all use Keycloak. Apps that can't do OIDC sit behind an oauth2-proxy
+  ([`tensorfold/`](tensorfold/), [`redis/`](redis/)).
 - **HTTPS for LAN services** ([`cert-manager/`](cert-manager/), [`nginx-gateway/`](nginx-gateway/),
   [`rabbitmq/`](rabbitmq/)): a private CA issues certificates automatically for Gateway API listeners.
 - **Honest operations notes**: [`longhorn/`](longhorn/), [`prometheus/`](prometheus/) and
@@ -56,7 +56,6 @@ Every directory has a `README.md`.
 | [`minio/`](minio/) | S3-compatible object storage |
 | [`mssql/`](mssql/) | SQL Server (Azure SQL Edge) on ARM |
 | [`rabbitmq/`](rabbitmq/) | RabbitMQ through the cluster operator |
-| [`langflow/`](langflow/) | Langflow (visual LLM flow builder) with its own Postgres, behind Keycloak sign-in |
 | [`redis/`](redis/) | Password-protected Redis, plus a RedisInsight portal behind Keycloak sign-in |
 | [`docker-registry/`](docker-registry/) | Private container registry |
 | [`jupyter/`](jupyter/) | JupyterHub with CPU and Jetson GPU profiles |
@@ -74,6 +73,7 @@ Every directory has a `README.md`.
 |---|---|
 | [`loki/`](loki/) | Log storage and collection (Loki and Alloy) |
 | [`opensearch/`](opensearch/), [`opensearch-dashboards/`](opensearch-dashboards/), [`openrag/`](openrag/), [`docling/`](docling/) | The search and RAG stack |
+| [`langflow/`](langflow/) | Standalone Langflow with its own Postgres and Keycloak sign-in: deployed and tested 2026-12-24, then removed; ready to redeploy |
 | [`vllm/`](vllm/), [`llama-cpp/`](llama-cpp/), [`onyx/`](onyx/) | Other LLM serving and search options |
 | [`mysql/`](mysql/), [`mongodb/`](mongodb/) | Databases |
 | [`traefik/`](traefik/), [`homepage/`](homepage/) | Traefik as a Gateway API controller, and a start page |

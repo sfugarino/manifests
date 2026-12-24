@@ -1,9 +1,12 @@
-# Langflow
+# Langflow (not deployed)
 
 [Langflow](https://github.com/langflow-ai/langflow) (a visual builder for LLM flows) from its Helm chart, with its own
-PostgreSQL and Longhorn volumes, behind Keycloak sign-in at `http://10.0.0.203`. Deployed 2026-12-24 (chart
-`langflow/langflow-ide` 0.1.2, Langflow 1.14.1, Helm release `langflow`). The OpenRAG chart in `../openrag/` also
-bundles its own Langflow; this is the standalone one.
+PostgreSQL and Longhorn volumes, and Keycloak sign-in through an oauth2-proxy.
+
+> **Not deployed.** It ran from 2026-12-24 and was removed the same day (Helm release uninstalled, the `langflow`
+> namespace deleted with its volumes; nothing of value was in them) in favour of trying OpenRAG (`../openrag/`), which
+> bundles its own Langflow. The files here are tested and ready to redeploy. The Keycloak client `langflow` and the
+> address `10.0.0.203` are no longer used by anything.
 
 ## Files
 
@@ -30,6 +33,8 @@ bundles its own Langflow; this is the standalone one.
 - **Telemetry** is off (`LANGFLOW_DO_NOT_TRACK`).
 
 ## Deploy
+
+The namespace was deleted, so also re-create the Secret `postgres-secret` and the Keycloak-side Secret below.
 
 ```bash
 kubectl create namespace langflow
@@ -66,7 +71,7 @@ Secret `oauth2-proxy` (`client-secret`, `cookie-secret`) in this namespace, both
 - Requests but no CPU limit; the backend has a 3Gi memory limit and the frontend 512Mi.
 - The chart name and version are `langflow/langflow-ide` 0.1.2 from `https://langflow-ai.github.io/langflow-helm-charts`.
 
-## Checked (2026-12-24)
+## Checked (2026-12-24, while it was deployed)
 
 - Pods Running: backend, frontend, Postgres and the proxy. Postgres has Langflow's 75 tables.
 - `http://10.0.0.203` redirects to the Keycloak form; behind the proxy the frontend serves, `/health` is `ok` and
