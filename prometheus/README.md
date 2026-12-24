@@ -44,7 +44,10 @@ kubectl -n monitoring port-forward svc/prometeus-stack-kube-prome-prometheus 909
 kubectl -n monitoring get secret prometeus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
 ```
 
-The Grafana admin password is in the `prometeus-stack-grafana` Secret (user `admin`). Don't paste it into chat or git.
+Grafana signs in through Keycloak (realm `homelab`, client `grafana`, since 2026-12-23): the login page has a "Sign in with Keycloak" button, and
+the Keycloak user `sam` (email `admin@localhost`) takes over the existing `admin` account as Grafana admin; any other Keycloak user gets
+read-only access. The settings are in `values-alerting.yaml` and the client secret is in the Secret `grafana-oidc` (not in git). The local
+login still works as a way back in: the admin password is in the `prometeus-stack-grafana` Secret (user `admin`). Don't paste it into chat or git.
 
 ## What Prometheus scrapes
 

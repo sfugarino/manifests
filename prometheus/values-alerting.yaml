@@ -33,6 +33,35 @@ grafana:
     type: LoadBalancer
     annotations:
       metallb.io/loadBalancerIPs: 10.0.0.244
+  # Sign-in through Keycloak (realm "homelab", client "grafana"), added 2026-12-23. The client secret is in the Secret
+  # grafana-oidc (created by hand, not in git). The local admin login stays enabled as a way back in.
+  envValueFrom:
+    GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+      secretKeyRef:
+        name: grafana-oidc
+        key: client-secret
+  grafana.ini:
+    server:
+      root_url: http://10.0.0.244
+    auth:
+      # Lets the Keycloak user "sam" (email admin@localhost) take over Grafana's existing local admin account
+      oauth_allow_insecure_email_lookup: true
+    auth.generic_oauth:
+      enabled: true
+      name: Keycloak
+      allow_sign_up: true
+      client_id: grafana
+      scopes: openid email profile
+      auth_url: http://10.0.0.236:8080/realms/homelab/protocol/openid-connect/auth
+      token_url: http://10.0.0.236:8080/realms/homelab/protocol/openid-connect/token
+      api_url: http://10.0.0.236:8080/realms/homelab/protocol/openid-connect/userinfo
+      use_pkce: true
+      login_attribute_path: preferred_username
+      email_attribute_path: email
+      name_attribute_path: name
+      # Only that account is an admin; any other Keycloak user who signs in gets read-only access
+      role_attribute_path: "contains(email, 'admin@localhost') && 'GrafanaAdmin' || 'Viewer'"
+      allow_assign_grafana_admin: true
 
 # Prometheus keeps its data on a Longhorn volume (it was an emptyDir, so every pod restart lost the history).
 # Roughly 1 GB/day: 20 days of retention fits in the size cap with room to spare.

@@ -11,19 +11,23 @@ Everything runs on `turing-five`, a Jetson Orin Nano, which is the only node wit
 | `uninstall-jupyter.sh` | Removes the release |
 | `values.yaml` | Our settings (below) |
 | `default-values.yaml` | The chart's defaults, for reference only |
-| `secrets.yaml` | **Git-ignored.** Login settings: `hub.config.Authenticator.admin_users`, `allowed_users` and `DummyAuthenticator.password` |
-| `secrets.example.yaml` | Template for `secrets.yaml` |
+| `secrets.yaml` | **Git-ignored**, and now just `{}`: sign-in is through Keycloak, so nothing secret is left. `install-jupyter.sh` still passes it. |
+| `secrets.example.yaml` | A note about the above |
 | `jetson-notebook/Dockerfile` | The GPU notebook image (below) |
 
 ## Install
 
 ```
-cp secrets.example.yaml secrets.yaml     # set the users and a shared password
+echo '{}' > secrets.yaml                 # nothing secret is needed; the script still passes the file
+kubectl -n jupyter create secret generic jupyterhub-oidc --from-literal=client-secret=<the jupyterhub client's secret from Keycloak>
 ./install-jupyter.sh
 ```
 
-The hub is at `http://10.0.0.247`. Everyone logs in with the shared password from `secrets.yaml`, and only the names in
-`allowed_users` get in. The first install also needs the GPU plugin and the notebook image described below.
+The hub is at `http://10.0.0.247`. Sign-in is through Keycloak (realm `homelab`, client `jupyterhub`, since 2026-12-23; it replaced
+a shared password). The Keycloak user `sam` is mapped to the Hub user `admin` (`Authenticator.username_map`), which keeps its home
+volume and admin rights. Only the names in `allowed_users` get in, so another person needs a Keycloak user, a `username_map` entry
+if their Keycloak name differs, and an `allowed_users` entry in `values.yaml`. If Keycloak is down nobody can log in; to go back,
+set `authenticator_class: dummy` and a `DummyAuthenticator.password` in `secrets.yaml`. The first install also needs the GPU plugin and the notebook image described below.
 
 `kubectl port-forward` doesn't work against the hub because the nodes have no `socat`; use the LoadBalancer IP.
 
@@ -38,7 +42,7 @@ The hub is at `http://10.0.0.247`. Everyone logs in with the shared password fro
   free address, `10.0.0.237`, is answered by the router (MAC `c8:6c:3d:ad:ed:20`), so traffic never reached the hub.
 - **Pre-puller:** `pullProfileListImages: false`, because the registry image needs a pull secret the pre-puller doesn't
   have; the GPU image is pulled when the first GPU server starts.
-- **Auth:** the dummy authenticator; the credentials come from `secrets.yaml`.
+- **Auth:** `GenericOAuthenticator` against Keycloak, with PKCE; the client secret comes from the Secret `jupyterhub-oidc`.
 
 ## GPU: how it works on the Jetson
 

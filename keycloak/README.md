@@ -69,6 +69,8 @@ Clients in `homelab`:
 | `open-webui` | Open WebUI at `http://10.0.0.239` | Confidential, authorization-code flow with PKCE, redirect `http://10.0.0.239/oauth/oidc/callback`. The secret is in the Secret `open-webui-oidc`. |
 | `tensorfold-switcher` | oauth2-proxy in front of the TensorFold switcher page, `http://10.0.0.254` | Confidential, PKCE, redirect `http://10.0.0.254/oauth2/callback`. Secret `oauth2-proxy-switcher` in the `tensorfold` namespace. |
 | `tensorfold-web` | oauth2-proxy in front of TensorFold Web, `http://10.0.0.242:8090` | Confidential, PKCE, redirect `http://10.0.0.242:8090/oauth2/callback`. Secret `oauth2-proxy-web` in the `tensorfold` namespace. |
+| `grafana` | Grafana at `http://10.0.0.244` | Confidential, PKCE, redirect `http://10.0.0.244/login/generic_oauth`. Secret `grafana-oidc` in `monitoring`. `sam` becomes Grafana admin; others are read-only. |
+| `jupyterhub` | JupyterHub at `http://10.0.0.247` | Confidential, PKCE, redirect `http://10.0.0.247/hub/oauth_callback`. Secret `jupyterhub-oidc` in `jupyter`. `sam` is mapped to the Hub user `admin`. |
 
 Users: `sam`, with the email of Open WebUI's original admin so the accounts merge. It was created with a temporary password
 that Keycloak makes you change at the first login.
