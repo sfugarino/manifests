@@ -5,7 +5,14 @@
   "type": "module",
   "description": "Backend for the cluster-admin console: talks to the Kubernetes API with the pod's ServiceAccount and runs kubectl.",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=22" },
-  "dependencies": { "express": "^5.1.0" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "swagger-ui-dist": "^5.36.0"
+  }
 }

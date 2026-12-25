@@ -12,6 +12,7 @@ Keycloak (the same oauth2-proxy pattern as the other apps), and every change is 
 - [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [The kubectl prompt](#the-kubectl-prompt)
+- [API and Swagger UI](#api-and-swagger-ui)
 - [Permissions and safety](#permissions-and-safety)
 - [Directory layout](#directory-layout)
 - [Deploy](#deploy)
@@ -137,6 +138,19 @@ rollout restart deployment/open-webui -n open-webui
 auth can-i delete pods -A
 ```
 
+## API and Swagger UI
+
+The console's API is documented with OpenAPI and a self-hosted Swagger UI (no CDN, so it works offline):
+
+| Address | What |
+|---|---|
+| `http://10.0.0.205/api/docs` | Swagger UI. Sign in through Keycloak first, then open it |
+| `http://10.0.0.205/api/openapi.json` | The raw OpenAPI 3 description |
+
+Click **Try it out** on an operation to call it with your sign-in. This is live: the POST operations (`/api/actions`, `/api/kubectl`)
+really restart, scale and delete, and are written to the audit log under your email. The spec is `server/openapi.js`; update it when
+you add a route to `server.js`.
+
 ## Permissions and safety
 
 The ServiceAccount `cluster-admin` (namespace `cluster-admin`) has three bindings, all defined in `cluster-admin.yaml`:
@@ -171,7 +185,7 @@ Other protections:
 | Path | Purpose |
 |---|---|
 | `frontend/` | The Angular app. `src/app/pages/` has one file per page; `core.ts` holds the API client, refresh logic and pipes; `ui.ts` has the shared icon, chip, gauge and header components; `styles.css` is the design system |
-| `server/` | The Node API. `server.js` (routes, health logic, audit log, static files), `k8s.js` (Kubernetes REST client), `kubectl.js` (command runner and guards) |
+| `server/` | The Node API. `server.js` (routes, health logic, audit log, static files), `openapi.js` (API description for Swagger UI), `k8s.js` (Kubernetes REST client), `kubectl.js` (command runner and guards) |
 | `Dockerfile` | Multi-stage build: Angular build, then a small Node image with kubectl added (checksum verified) |
 | `build.sh` | Builds the arm64 image and pushes it to the in-cluster registry through a temporary port-forward |
 | `cluster-admin.yaml` | Namespace, ServiceAccount, RBAC, Deployment, Service and NetworkPolicy |

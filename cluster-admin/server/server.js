@@ -3,6 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { k8s, cached, optional, clearCache, parseCpu, parseMem, K8sError } from './k8s.js';
 import { runKubectl, MODE } from './kubectl.js';
+import { spec } from './openapi.js';
+import swaggerUi from 'swagger-ui-dist';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -324,6 +326,18 @@ app.post('/api/kubectl', wrap(async (req, res) => {
   record(req, 'kubectl', command.slice(0, 300), r.ok);
   res.json(r);
 }));
+
+// ---- API documentation: OpenAPI spec and a self-hosted Swagger UI (no CDN) -----------------------------------------
+app.get('/api/openapi.json', (_req, res) => res.json(spec));
+app.get('/api/docs/swagger-init.js', (_req, res) => res.type('js').send(
+  "window.onload = () => { window.ui = SwaggerUIBundle({ url: '/api/openapi.json', dom_id: '#swagger-ui', deepLinking: true, tryItOutEnabled: false });};\n"));
+app.get('/api/docs', (_req, res) => res.type('html').send(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Cluster Admin API</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/api/docs/swagger-ui.css"></head>
+<body><div id="swagger-ui"></div>
+<script src="/api/docs/swagger-ui-bundle.js"></script><script src="/api/docs/swagger-init.js"></script></body></html>`));
+app.use('/api/docs', express.static(swaggerUi.getAbsoluteFSPath(), { index: false, maxAge: '1h' }));
 
 // ---- the Angular app ---------------------------------------------------------------------------------------------
 const pub = path.join(here, 'public');
