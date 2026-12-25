@@ -65,7 +65,7 @@ were used.
 | `gpu.yaml` | A device-query pod that selects `node-type: jetson`. No node has that label now. |
 | `ndpd.yaml`, `nvidia-device-plugin.yml` | An older plain-DaemonSet device plugin (v0.17.1) pinned to a `node-type=jetson` label or to the hostnames, with a typo (`turiing-six`). Replaced by the Helm releases. **Don't apply with them running.** |
 | `ts-config.yaml` | An older time-slicing ConfigMap for `kube-system`. Unused. |
-| `install-operator.sh` | An attempt to use the NVIDIA GPU Operator. Broken (a missing backslash line break), and not used: the `gpu-operator` namespace is empty and there's no release. |
+| `install-operator.sh` | An attempt to use the NVIDIA GPU Operator. Broken (a missing backslash line break), and not used: there's no release, and the empty `gpu-operator` namespace was deleted on 2026-12-25. |
 | `default-plugin-values.yaml`, `default.values` | Two identical copies of the chart's defaults |
 
 ## Checking it
@@ -83,5 +83,5 @@ Jupyter GPU image in `../jupyter/README.md` is built for it.
 
 - Both releases are `deployed` at 0.20.1, and the plugin pods are running on `turing-six` and `turing-five`.
 - Both nodes report 4 allocatable GPUs. The four GPU pods listed above are running.
-- The `gpu-operator` namespace is empty (60 days old).
+- The empty `gpu-operator` namespace (60 days old) was deleted on 2026-12-25.
 - Not checked: a new test pod, or the exact install commands.

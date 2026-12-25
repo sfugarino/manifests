@@ -23,6 +23,10 @@ what is still rough. The READMEs describe what the cluster is actually running, 
   It runs with a least-privilege ServiceAccount (no Secrets), keeps an audit log, and signs in through Keycloak.
 
   [![Cluster Admin overview](cluster-admin/SCREENSHOTS/overview.png)](cluster-admin/)
+- **Start page** ([`homepage/`](homepage/)): [Homepage](https://gethomepage.dev/) at one LAN address, with a link and a
+  green or red dot for each portal and CPU and memory widgets for the cluster and nodes. It's pinned, read-only in the
+  cluster, and behind Keycloak sign-in. The README explains why a few tiles have no dot (traffic policy and
+  NetworkPolicies).
 - **One sign-in for the app UIs** ([`keycloak/`](keycloak/)): Open WebUI, Grafana, JupyterHub, Argo CD, MinIO, Vault,
   RabbitMQ, TensorFold, the Redis portal, OpenRAG, OpenSearch Dashboards, Cluster Admin and Homepage all use Keycloak. Apps that can't do OIDC sit behind
   an oauth2-proxy ([`tensorfold/`](tensorfold/), [`redis/`](redis/), [`openrag/`](openrag/), [`opensearch-dashboards/`](opensearch-dashboards/), [`cluster-admin/`](cluster-admin/), [`homepage/`](homepage/)).
