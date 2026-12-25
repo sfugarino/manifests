@@ -11,8 +11,12 @@ metadata:
   namespace: ntfy
 data:
   server.yml: |
-    base-url: "http://10.0.0.201"
+    # The web app is served over HTTPS at ntfy.home.arpa (ingress.yaml) so browsers allow notifications.
+    # http://10.0.0.201 still works for the phone app and Alertmanager (it uses the in-cluster address).
+    base-url: "https://ntfy.home.arpa"
     listen-http: ":80"
+    # Behind the NGINX gateway: read the visitor's address from X-Forwarded-For.
+    behind-proxy: true
     cache-file: "/var/lib/ntfy/cache.db"
     cache-duration: "72h"
     auth-file: "/var/lib/ntfy/user.db"

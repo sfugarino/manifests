@@ -1,0 +1,85 @@
+# HTTPS for the ntfy web app. Browsers only allow desktop notifications on secure origins, so plain http://10.0.0.201
+# shows "Notifications are only supported over HTTPS". Same pattern as ../rabbitmq/ingress.yaml:
+#   https://ntfy.home.arpa   (point the name at 10.0.0.207; plain HTTP redirects to HTTPS)
+# The certificate comes from the homelab-ca ClusterIssuer (../cert-manager/homelab-ca.yaml): the
+# cert-manager.io/cluster-issuer annotation on the Gateway makes cert-manager create it for the HTTPS listener.
+# The original http://10.0.0.201 Service keeps working (the phone app and Alertmanager use it).
+apiVersion: gateway.nginx.org/v1alpha2
+kind: NginxProxy
+metadata:
+  name: ntfy-gateway-proxy
+  namespace: ntfy
+spec:
+  kubernetes:
+    service:
+      type: LoadBalancer
+      loadBalancerIP: 10.0.0.207
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: ntfy-gateway
+  namespace: ntfy
+  annotations:
+    cert-manager.io/cluster-issuer: homelab-ca
+spec:
+  gatewayClassName: nginx
+  infrastructure:
+    parametersRef:
+      group: gateway.nginx.org
+      kind: NginxProxy
+      name: ntfy-gateway-proxy
+  listeners:
+  - name: http
+    port: 80
+    protocol: HTTP
+    hostname: ntfy.home.arpa
+    allowedRoutes:
+      namespaces:
+        from: Same
+  - name: https
+    port: 443
+    protocol: HTTPS
+    hostname: ntfy.home.arpa
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - name: ntfy-gateway-tls
+    allowedRoutes:
+      namespaces:
+        from: Same
+---
+# Plain HTTP only redirects to HTTPS.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ntfy-http-redirect
+  namespace: ntfy
+spec:
+  parentRefs:
+  - name: ntfy-gateway
+    sectionName: http
+  hostnames:
+  - ntfy.home.arpa
+  rules:
+  - filters:
+    - type: RequestRedirect
+      requestRedirect:
+        scheme: https
+        statusCode: 301
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ntfy
+  namespace: ntfy
+spec:
+  parentRefs:
+  - name: ntfy-gateway
+    sectionName: https
+  hostnames:
+  - ntfy.home.arpa
+  rules:
+  - backendRefs:
+    - name: ntfy
+      port: 80

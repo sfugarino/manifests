@@ -9,7 +9,7 @@ longer leaves the LAN.
 | | |
 |---|---|
 | Deployment | `ntfy`, image `binwiederhier/ntfy:v2.38.4`, 1 replica, strategy `Recreate`, on a `homelab/stateful=true` node (`radxa-dragon-q6a` today) |
-| Address | `http://10.0.0.201` (LoadBalancer, pinned by annotation; see `../metallb/README.md`) and `http://ntfy.ntfy.svc.cluster.local` in the cluster |
+| Address | `https://ntfy.home.arpa` (the web app, through the NGINX gateway on `10.0.0.207`; see "Web app over HTTPS" below), `http://10.0.0.201` (LoadBalancer, pinned by annotation; see `../metallb/README.md`) for the phone app, and `http://ntfy.ntfy.svc.cluster.local` in the cluster (what Alertmanager uses) |
 | Storage | PVC `ntfy-data` (Longhorn, 1Gi): the message cache (72 hours) and the user database |
 | Access | **Deny by default**: every topic needs a login or a token. Signups are off. |
 | Users | `alertmanager` (write-only on topic `alerts`, uses a token) and `phone` (read-write on `alerts`) |
@@ -34,6 +34,30 @@ kubectl -n ntfy exec deploy/ntfy -- ntfy token add --label=alertmanager alertman
 Then store the phone password and the token in the Secret `ntfy-credentials`, and put the token into Alertmanager's config
 (`../prometheus/README.md`, "Alerting").
 
+## Web app over HTTPS
+
+Browsers only allow desktop notifications on secure origins, so the web app on plain `http://10.0.0.201` says
+"Notifications are only supported over HTTPS". `ingress.yaml` adds a Gateway (same pattern as
+[`../rabbitmq/ingress.yaml`](../rabbitmq/ingress.yaml)): `https://ntfy.home.arpa` on `10.0.0.207`, with a certificate from the
+`homelab-ca` issuer, and `http://ntfy.home.arpa` redirecting to it. ntfy's `base-url` is `https://ntfy.home.arpa` and
+`behind-proxy` is on. Added 2026-12-25.
+
+```bash
+kubectl apply -f ingress.yaml
+kubectl apply -f ntfy.yaml && kubectl -n ntfy rollout restart deploy/ntfy   # config is only read at start
+```
+
+Each device that opens the web app needs two things:
+
+1. **A name for the address.** Add `10.0.0.207 ntfy.home.arpa` to `/etc/hosts` (or to your DNS). A request with any other
+   Host header on `10.0.0.207` gets a 404.
+2. **Trust in the private CA** (`../cert-manager/README.md`). Chrome and Firefox keep their own certificate stores on
+   Linux and snap browsers often ignore the system one, so import the CA in the browser itself if it warns about the
+   certificate.
+
+The address `http://10.0.0.201` and the in-cluster address keep working: the phone app and Alertmanager are unchanged.
+Then click the bell in the web app (or the "Notifications" prompt) and allow notifications for `ntfy.home.arpa`.
+
 ## Subscribe from your phone
 
 1. Install the ntfy app.
@@ -41,7 +65,7 @@ Then store the phone password and the token in the Secret `ntfy-credentials`, an
    `kubectl -n ntfy get secret ntfy-credentials -o jsonpath='{.data.phone-password}' | base64 -d; echo`
 3. Subscribe to the topic `alerts` on that server.
 
-You can also open `http://10.0.0.201` in a browser and log in as `phone`.
+You can also open `https://ntfy.home.arpa` in a browser and log in as `phone` (see the next section).
 
 ## Limits to know about
 

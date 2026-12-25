@@ -31,7 +31,8 @@ what is still rough. The READMEs describe what the cluster is actually running, 
   RabbitMQ, TensorFold, the Redis portal, OpenRAG, OpenSearch Dashboards, Cluster Admin and Homepage all use Keycloak. Apps that can't do OIDC sit behind
   an oauth2-proxy ([`tensorfold/`](tensorfold/), [`redis/`](redis/), [`openrag/`](openrag/), [`opensearch-dashboards/`](opensearch-dashboards/), [`cluster-admin/`](cluster-admin/), [`homepage/`](homepage/)).
 - **HTTPS for LAN services** ([`cert-manager/`](cert-manager/), [`nginx-gateway/`](nginx-gateway/),
-  [`rabbitmq/`](rabbitmq/)): a private CA issues certificates automatically for Gateway API listeners.
+  [`rabbitmq/`](rabbitmq/), [`ntfy/`](ntfy/)): a private CA issues certificates automatically for Gateway API listeners.
+  ntfy needed it because browsers only allow desktop notifications on HTTPS pages.
 - **Honest operations notes**: [`longhorn/`](longhorn/), [`prometheus/`](prometheus/) and
   [`vault/`](vault/) say plainly what is not persistent or not backed up.
 
@@ -76,7 +77,7 @@ Every directory has a `README.md`.
 | [`ollama/`](ollama/), [`open-webui/`](open-webui/) | Small models on the Jetson GPU, and the chat front end |
 | [`comfyui/`](comfyui/) | Image generation (SDXL) on the Jetson GPU, with TensorFold and Ollama nodes |
 | [`mcp/`](mcp/) | Model Context Protocol servers for Kubernetes and MinIO |
-| [`ntfy/`](ntfy/) | Self-hosted push notifications for alerts |
+| [`ntfy/`](ntfy/) | Self-hosted push notifications for alerts; the web app is served over HTTPS so browser notifications work |
 | [`azurite/`](azurite/) | Azure Storage emulator (Blob, Queue, Table) |
 | [`my-func2-app/`](my-func2-app/) | An Azure Functions app |
 

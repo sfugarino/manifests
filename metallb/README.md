@@ -53,6 +53,7 @@ address would be unreachable. Pin Services away from it. `10.0.0.255` is the bro
 | `10.0.0.204` | `opensearch/opensearch-dashboards-portal` |
 | `10.0.0.205` | `cluster-admin/cluster-admin-portal` |
 | `10.0.0.206` | `homepage/homepage-portal` |
+| `10.0.0.207` | `ntfy/ntfy-gateway-nginx` (HTTPS for the ntfy web app, `ntfy.home.arpa`) |
 | `10.0.0.236` | `keycloak/keycloak` |
 | `10.0.0.238` | `tensorfold/tensorfold-engine` |
 | `10.0.0.239` | `open-webui/open-webui-tcp` |
