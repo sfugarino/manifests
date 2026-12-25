@@ -1,53 +1,105 @@
-# Homepage (not deployed)
+# Homepage
 
-Manifests for [Homepage](https://gethomepage.dev/), a start page / dashboard with Kubernetes cluster and node
-widgets. **Nothing is running.** As of 2026-12-23 the cluster has no Homepage Deployment, Service, ConfigMap,
-ServiceAccount or ClusterRole (the namespace `default` holds only `my-func2-app-http` and the `kubernetes` Service),
-and no node carries the `homepage=true` label the pod needs. The files date from January 2026 and are Homepage's
-sample Kubernetes install with one or two edits.
+[Homepage](https://gethomepage.dev/) as the lab's start page: links to every portal with a green or red dot for each,
+plus cluster and node CPU and memory widgets. It lives at **`http://10.0.0.206`** behind Keycloak sign-in.
 
-## Files
+Deployed 2026-12-25 from the files here, replacing the January 2026 sample install that used to be in this directory.
+
+## Contents
 
 | File | Purpose |
 |---|---|
-| `homepage-deploy.yaml` | Deployment: `ghcr.io/gethomepage/homepage:latest` (pulled every time), 1 replica, port 3000, config mounted from the ConfigMap; nodeSelector `homepage: "true"` |
-| `homepage-config.yaml` | ConfigMap `homepage` with the sample config: placeholder services pointing at `http://localhost/`, a GitHub bookmark, cluster, node and resource widgets, a DuckDuckGo search box, and `kubernetes.yaml` in `cluster` mode |
-| `homepage-sc.yaml` | The ServiceAccount `homepage` |
-| `homepage-secret.yaml` | A `kubernetes.io/service-account-token` Secret for that ServiceAccount (no token value in the file; the cluster fills it in) |
-| `homepage-cr.yaml` | A ClusterRole and binding: read `namespaces`, `pods` and `nodes`, Ingresses, Traefik IngressRoutes, Gateway API `httproutes` and `gateways`, and `metrics.k8s.io` nodes and pods |
-| `homepage-service.yaml` | A LoadBalancer Service on port 3000 |
-| `config.yaml` | Not a manifest: the output of `kubectl describe configmap homepage` saved to a file, the same content as `homepage-config.yaml` |
+| `homepage.yaml` | Namespace `homepage`, ServiceAccount, a read-only ClusterRole, the ConfigMap with all the page content, the Deployment, a ClusterIP Service and a NetworkPolicy |
+| `sso.yaml` | The sign-in: an allowed-emails ConfigMap, an oauth2-proxy Deployment and the LoadBalancer Service `homepage-portal` on `10.0.0.206` |
 
-Everything is created in the `default` namespace.
+## How it works
 
-## Problems to fix before deploying
+```
+browser -> 10.0.0.206 (oauth2-proxy) -> Keycloak sign-in -> homepage Service -> Homepage pod (port 3000)
+```
 
-- **The allowed host is wrong.** `HOMEPAGE_ALLOWED_HOSTS` is `192.168.1.104:3000,192.168.1.104`, an address that
-  isn't on this network (`10.0.0.0/24`). Homepage rejects requests whose host isn't listed, so it would refuse every
-  visit. Set it to the Service's LoadBalancer address and port, or the hostname you'll use.
-- **No node has the label.** `homepage=true` isn't on any node, so the pod would stay Pending. Use the
-  `homelab/stateful=true` group, or label a node.
-- **The config is only a sample.** The services all point at `localhost`. Replace them with the cluster's real
-  addresses (see the tables in `../metallb/README.md`), or let Homepage discover them from `HTTPRoute` resources.
-- **Unpinned image.** `latest` with `imagePullPolicy: Always`. Pin a version.
-- **The namespace is `default`.** Move it to its own namespace.
-- **No authentication.** Homepage has no login, and with the cluster widgets on it shows node names and usage to
-  anyone on the LAN. The Service would also take a MetalLB address.
-- **The ClusterRole is broader than needed.** It names Traefik `ingressroutes` and Ingresses, neither of which this
-  cluster uses (see `../nginx-gateway/README.md` for what it does use).
-- **The ServiceAccount's `secrets:` entry** is the legacy way to attach a token, and recent Kubernetes versions
-  create no token Secret on their own; the separate Secret in `homepage-secret.yaml` covers it.
+- **Sign-in.** Homepage has no login of its own, and its node widgets show cluster details, so it only has a ClusterIP
+  Service. The oauth2-proxy takes the LAN address, sends you to the `homelab` realm in Keycloak (client `homepage`,
+  PKCE) and lets in only the emails in the ConfigMap `oauth2-proxy-allowed-emails` (`admin@localhost`). A
+  NetworkPolicy lets only oauth2-proxy pods reach Homepage's port.
+- **Allowed host.** Homepage refuses requests whose `Host` header isn't in `HOMEPAGE_ALLOWED_HOSTS`, which is
+  `10.0.0.206`. If you change the address, change it there too. Any other host gets a 400.
+- **Image.** `ghcr.io/gethomepage/homepage:v2.11.0`, pinned (it supports arm64 and amd64). The pod avoids `turing-six`,
+  which is kept for the GPU workloads.
+- **Permissions.** The ClusterRole can only `get` and `list` namespaces, pods and nodes, and read `metrics.k8s.io`.
+  It can't read Secrets or change anything.
+- **Content.** Everything on the page is in the ConfigMap `homepage` inside `homepage.yaml`: `services.yaml` (the three
+  groups: Platform, AI and models, Data and messaging), `widgets.yaml`, `bookmarks.yaml` and `settings.yaml`.
+
+## Status dots
+
+`siteMonitor` makes Homepage fetch each address from inside the cluster. A portal behind oauth2-proxy answers with a
+redirect to Keycloak, which counts as up. Some tiles have no dot on purpose:
+
+| Tile | Why |
+|---|---|
+| Ollama | Its NetworkPolicy only admits specific clients (Open WebUI and a few others); Homepage isn't one of them |
+| Longhorn | The UI's NetworkPolicy only admits specific clients |
+| Argo CD | It serves HTTPS with its own certificate |
+| RabbitMQ | It's reached by a hostname over HTTPS |
+
+Cluster Admin and ComfyUI are checked by their in-cluster addresses. Both Services use `externalTrafficPolicy: Local`,
+and a pod on another node can't reach a Local Service through its LAN address (the connection times out), so a check
+against `10.0.0.205` or `10.0.0.252` would show red whenever Homepage's pod is on a different node from the target.
+Use the in-cluster name for any new tile whose Service uses the Local policy.
 
 ## Deploy
 
 ```bash
-kubectl apply -f homepage-sc.yaml -f homepage-secret.yaml -f homepage-cr.yaml \
-              -f homepage-config.yaml -f homepage-deploy.yaml -f homepage-service.yaml
+kubectl create namespace homepage
+
+# The sign-in client and secret (not in git). Create the Keycloak client "homepage" in realm homelab:
+#   confidential, PKCE S256, redirect http://10.0.0.206/oauth2/callback
+# then store its secret and a random cookie secret:
+kubectl -n homepage create secret generic oauth2-proxy \
+  --from-literal=client-secret='<the client secret>' \
+  --from-literal=cookie-secret="$(python3 -c 'import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(24)).decode())')"
+
+kubectl apply -f homepage.yaml -f sso.yaml
 ```
 
-After you've fixed the allowed host and the node selector above. This has not been run against the current cluster.
+The client's secret is shown on the Credentials tab of the client in the Keycloak admin console. See
+[`../keycloak/README.md`](../keycloak/README.md) for the other clients.
 
-## Checked (2026-12-23)
+## Changing the page
 
-- No Homepage objects exist in the cluster, and no node has the label `homepage=true`.
-- Not checked: whether the current Homepage image still accepts this config.
+Edit the ConfigMap in `homepage.yaml`, apply it, then restart the pod. Files mounted with `subPath` don't update in
+place, so a restart is needed:
+
+```bash
+kubectl apply -f homepage.yaml
+kubectl -n homepage rollout restart deploy/homepage
+```
+
+To add a tile, add an entry under a group in `services.yaml`:
+
+```yaml
+- Platform:
+    - My App:
+        icon: mdi-application
+        href: http://10.0.0.2xx
+        description: What it is
+        siteMonitor: http://my-app.my-ns.svc   # use the in-cluster name if the Service is Local or locked down
+```
+
+Icons come from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (`name.svg`) and
+[Material Design Icons](https://pictogrammers.com/library/mdi/) (`mdi-name`).
+
+## Troubleshooting
+
+- **A 400 page.** The `Host` header isn't `10.0.0.206`. Browse to that address, not to a hostname.
+- **A red dot for a service that works.** The pod can't reach that address. Check whether the Service has
+  `externalTrafficPolicy: Local` or a NetworkPolicy, as above.
+- **Sign-in loops or fails.** Check that the Keycloak client's redirect URI is exactly
+  `http://10.0.0.206/oauth2/callback` and that your email is in the allowed list.
+- **No CPU or memory on the node widgets.** They come from metrics-server (`kubectl top nodes` shows the same data).
+
+## Not in git
+
+The Keycloak client `homepage` and the Secret `oauth2-proxy` in the `homepage` namespace. Both are covered by the
+Keycloak backup procedure, but the backup of 2026-12-24 predates this client, so take a new one.

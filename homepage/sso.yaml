@@ -1,0 +1,86 @@
+# Sign-in for Homepage: an oauth2-proxy takes the LAN address (http://10.0.0.206) and forwards to the ClusterIP Service.
+# Same pattern as ../cluster-admin/sso.yaml.
+# - Keycloak realm "homelab", client "homepage" (see ../keycloak/README.md); redirect URI http://10.0.0.206/oauth2/callback
+# - Secret oauth2-proxy (client-secret, cookie-secret) in namespace homepage is created by hand, not in git.
+# - Only the emails in the ConfigMap get in. 
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oauth2-proxy-allowed-emails
+  namespace: homepage
+data:
+  allowed-emails.txt: |
+    admin@localhost
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy
+  namespace: homepage
+  labels: { app: oauth2-proxy }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: oauth2-proxy }
+  template:
+    metadata:
+      labels: { app: oauth2-proxy }
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - { key: kubernetes.io/hostname, operator: NotIn, values: [latte-panda] }
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+        args:
+        - --http-address=0.0.0.0:4180
+        - --provider=keycloak-oidc
+        - --oidc-issuer-url=http://10.0.0.236:8080/realms/homelab
+        - --client-id=homepage
+        - --code-challenge-method=S256
+        - --redirect-url=http://10.0.0.206/oauth2/callback
+        - --upstream=http://homepage.homepage.svc:80
+        - --scope=openid email profile
+        - --email-domain=*
+        - --authenticated-emails-file=/etc/oauth2-proxy/allowed-emails.txt
+        - --cookie-name=_oauth2_homepage
+        - --cookie-secure=false          # the LAN uses plain HTTP
+        - --cookie-expire=8h
+        - --skip-provider-button=true
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy, key: client-secret } }
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom: { secretKeyRef: { name: oauth2-proxy, key: cookie-secret } }
+        ports:
+        - { name: http, containerPort: 4180 }
+        readinessProbe:
+          httpGet: { path: /ping, port: http }
+        livenessProbe:
+          httpGet: { path: /ping, port: http }
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { memory: 128Mi }
+        volumeMounts:
+        - { name: allowed, mountPath: /etc/oauth2-proxy }
+      volumes:
+      - name: allowed
+        configMap:
+          name: oauth2-proxy-allowed-emails
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homepage-portal
+  namespace: homepage
+  annotations:
+    metallb.io/loadBalancerIPs: 10.0.0.206
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector: { app: oauth2-proxy }
+  ports:
+  - { name: http, port: 80, targetPort: http }

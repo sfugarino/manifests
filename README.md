@@ -24,8 +24,8 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 
   [![Cluster Admin overview](cluster-admin/SCREENSHOTS/overview.png)](cluster-admin/)
 - **One sign-in for the app UIs** ([`keycloak/`](keycloak/)): Open WebUI, Grafana, JupyterHub, Argo CD, MinIO, Vault,
-  RabbitMQ, TensorFold, the Redis portal, OpenRAG, OpenSearch Dashboards and Cluster Admin all use Keycloak. Apps that can't do OIDC sit behind
-  an oauth2-proxy ([`tensorfold/`](tensorfold/), [`redis/`](redis/), [`openrag/`](openrag/), [`opensearch-dashboards/`](opensearch-dashboards/), [`cluster-admin/`](cluster-admin/)).
+  RabbitMQ, TensorFold, the Redis portal, OpenRAG, OpenSearch Dashboards, Cluster Admin and Homepage all use Keycloak. Apps that can't do OIDC sit behind
+  an oauth2-proxy ([`tensorfold/`](tensorfold/), [`redis/`](redis/), [`openrag/`](openrag/), [`opensearch-dashboards/`](opensearch-dashboards/), [`cluster-admin/`](cluster-admin/), [`homepage/`](homepage/)).
 - **HTTPS for LAN services** ([`cert-manager/`](cert-manager/), [`nginx-gateway/`](nginx-gateway/),
   [`rabbitmq/`](rabbitmq/)): a private CA issues certificates automatically for Gateway API listeners.
 - **Honest operations notes**: [`longhorn/`](longhorn/), [`prometheus/`](prometheus/) and
@@ -64,6 +64,7 @@ Every directory has a `README.md`.
 | [`openrag/`](openrag/), [`opensearch/`](opensearch/), [`docling/`](docling/) | OpenRAG (agentic RAG on Langflow) with its own OpenSearch and Docling Serve, using Ollama for models, behind Keycloak sign-in |
 | [`opensearch-dashboards/`](opensearch-dashboards/) | OpenSearch's web UI, behind Keycloak sign-in |
 | [`redis/`](redis/) | Password-protected Redis, plus a RedisInsight portal behind Keycloak sign-in |
+| [`homepage/`](homepage/) | Start page with links and up/down dots for every portal, plus cluster and node widgets, behind Keycloak sign-in |
 | [`cluster-admin/`](cluster-admin/) | Angular web console: cluster health, nodes, pods and logs, workload actions, events, storage and a kubectl prompt, behind Keycloak sign-in |
 | [`docker-registry/`](docker-registry/) | Private container registry |
 | [`jupyter/`](jupyter/) | JupyterHub with CPU and Jetson GPU profiles |
@@ -83,7 +84,7 @@ Every directory has a `README.md`.
 | [`langflow/`](langflow/) | Standalone Langflow with its own Postgres and Keycloak sign-in: deployed and tested 2026-12-24, then removed; ready to redeploy |
 | [`vllm/`](vllm/), [`llama-cpp/`](llama-cpp/), [`onyx/`](onyx/) | Other LLM serving and search options |
 | [`mysql/`](mysql/), [`mongodb/`](mongodb/) | Databases |
-| [`traefik/`](traefik/), [`homepage/`](homepage/) | Traefik as a Gateway API controller, and a start page |
+| [`traefik/`](traefik/) | Traefik as a Gateway API controller |
 
 ## Secrets
 
