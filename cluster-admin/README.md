@@ -144,8 +144,10 @@ The console's API is documented with OpenAPI and a self-hosted Swagger UI (no CD
 
 | Address | What |
 |---|---|
-| `http://10.0.0.205/api/docs` | Swagger UI. Sign in through Keycloak first, then open it |
-| `http://10.0.0.205/api/openapi.json` | The raw OpenAPI 3 description |
+| `http://<console-ip>/api/docs` | Swagger UI. Sign in through Keycloak first, then open it |
+| `http://<console-ip>/api/openapi.json` | The raw OpenAPI 3 description |
+
+`<console-ip>` stands for the LoadBalancer address set in `sso.yaml`.
 
 Click **Try it out** on an operation to call it with your sign-in. This is live: the POST operations (`/api/actions`, `/api/kubectl`)
 really restart, scale and delete, and are written to the audit log under your email. The spec is `server/openapi.js`; update it when
@@ -189,7 +191,7 @@ Other protections:
 | `Dockerfile` | Multi-stage build: Angular build, then a small Node image with kubectl added (checksum verified) |
 | `build.sh` | Builds the arm64 image and pushes it to the in-cluster registry through a temporary port-forward |
 | `cluster-admin.yaml` | Namespace, ServiceAccount, RBAC, Deployment, Service and NetworkPolicy |
-| `sso.yaml` | The Keycloak oauth2-proxy, its allowed-emails ConfigMap and the LoadBalancer at `10.0.0.205` |
+| `sso.yaml` | The Keycloak oauth2-proxy, its allowed-emails ConfigMap and the LoadBalancer at `<console-ip>` |
 | `SCREENSHOTS/` | Images used in this README |
 
 ## Deploy
@@ -214,7 +216,7 @@ Prerequisites: Docker with buildx on the workstation, `kubectl` access to the cl
    The Deployment's image line in `cluster-admin.yaml` names the tag to run.
 
 3. **Create the Keycloak client** `cluster-admin` in realm `homelab`: confidential, standard flow only, PKCE `S256`, redirect URI
-   `http://10.0.0.205/oauth2/callback`. See [`../keycloak/README.md`](../keycloak/README.md).
+   `http://<console-ip>/oauth2/callback`. See [`../keycloak/README.md`](../keycloak/README.md).
 
 4. **Create the proxy Secret** (never committed) and apply the sign-in manifest:
 
@@ -225,7 +227,7 @@ Prerequisites: Docker with buildx on the workstation, `kubectl` access to the cl
    kubectl apply -f sso.yaml
    ```
 
-5. **Open** `http://10.0.0.205` and sign in. Use a private window the first time if other apps' cookies cause a redirect loop.
+5. **Open** `http://<console-ip>` and sign in. Use a private window the first time if other apps' cookies cause a redirect loop.
 
 Without sign-in (for example before step 4), reach the app directly. There is no authentication on this path, and the audit log
 shows `anonymous`:
