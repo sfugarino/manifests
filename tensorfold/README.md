@@ -146,6 +146,7 @@ Both LoadBalancer IPs are pinned with `metallb.io/loadBalancerIPs`. The router's
   The 27B needs about 15 GiB of weights plus its drafter. If you settle on one engine, stop the other's model to free the memory.
 - **The Qwen4 TFQ checkpoints have been run on CUDA on Blackwell (RTX 5090, GB10), not on Ampere.** `tensorfold info` accepts the checkpoint here, but its TFQ v6 experts are untested on sm_87.
   It runs at about 8–10 tokens/s here, with `TF_QWEN4_FAST_PROJ=1` and `TF_QWEN4_FUSED_ARGMAX=1` set in `engine.yaml` (about 5 without them; same output tokens). Prompts are processed at about 28 tokens/s, so a 6,000-token prompt waits about 3.5 minutes before the first token. `TF_QWEN4_PROFILE=1` showed the time goes to the Gated DeltaNet, hyper-connection and output projections, not the TFQ experts; the release build has no faster CUDA path for those on Ampere.
+  Re-measured 2026-12-26 (Ollama idle, `MAXN` power mode): code 9.4 and prose 8.1 tokens/s, a 2,124-token prompt in 74 s (about 29 tokens/s). The GPU load read 90 to 99% while generating and free memory stayed at about 21 GB, so the engine is compute-bound on the GPU and not starved of memory or sharing it with Ollama.
   The 27B with DFlash2 is checked on this board. If a drafter won't load, set `TENSORFOLD_EXTRA_ARGS=--no-drafts` with `TENSORFOLD_DRAFTER=`.
 - **A DFlash2 drafter doesn't help Qwen4 here.** Benchmarked 2026-12-19 with `RadixArk/Qwen4-35B-A3B-Dflash2` (code / prose decode, prompt speed, in tok/s):
 
@@ -155,6 +156,8 @@ Both LoadBalancer IPs are pinned with `metallb.io/loadBalancerIPs`. The router's
   | **MTP, `FAST_PROJ` + `FUSED_ARGMAX` (current)** | **9.9** | **8.0** | **28** |
   | DFlash2, no fast flags | 4.3 | 3.1 | 11 |
   | DFlash2, `FAST_PROJ` + `FUSED_ARGMAX` | 10.3 | 6.1 | 28 |
+
+  Re-checked 2026-12-26 with the same current flags: code 9.2, prose 6.8, prompt about 29 tokens/s (a 2,124-token prompt took 72 s), so still no gain, and prose may be slightly worse. A drafter only helps when the main model's own step is fast.
 
   All four made the same correct tool call. The drafter is still on the volume; `TENSORFOLD_DRAFTER=RadixArk/Qwen4-35B-A3B-Dflash2` turns it on.
 - **TensorFold Web is patched locally to skip its "Graphics backend" check.** In 1.4.5 that setup check looks for a GPU in the web pod even when the engine is remote (every other check skips itself then), so it always failed here with "No Apple Silicon GPU, no NVIDIA GPU and no AMD GPU found". `web-install.sh` changes one line of `diagnostic.py` on every start; after a version bump its log says whether the patch still applies.
