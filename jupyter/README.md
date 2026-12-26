@@ -111,6 +111,20 @@ GPU profile uses an image built for the Orin. Three pieces make it work:
    about 50 times faster in fp16 than on the CPU. It needs only `torch` and `numpy`, and on the CPU profile it stops with a
    message saying so. The sizes are small because the four GPU Servers share the Orin Nano's one 8 GB GPU.
 
+5. **Draw fractals on the GPU**, [`examples/cuda_fractals.py`](examples/cuda_fractals.py): a Mandelbrot set, an animated zoom
+   into it and a morphing Julia set, shown inline. Every pixel is an independent calculation, so the GPU's many cores
+   suit it. Run it the same way:
+
+   ```python
+   !curl -fsSLO https://raw.githubusercontent.com/sfugarino/manifests/master/jupyter/examples/cuda_fractals.py
+   %run cuda_fractals.py
+   ```
+
+   The pictures are also saved in `~/cuda_fractals/`. Tested on the Orin Nano on 2026-12-25: a 1600 x 1000 picture with up
+   to 500 iterations took about 1.6 seconds including start-up, and the same work ran 6 to 8 times faster than on the CPU.
+   It needs only `torch`, `numpy` and Pillow. float32 maths limits how deep the zoom can go, which the script explains.
+   The animations are 3 to 6 MB each.
+
 ## Other things to know
 
 - A running server keeps its old image. After changing the image or the profile, stop the server from
