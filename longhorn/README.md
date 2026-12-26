@@ -10,8 +10,9 @@ helm repo add longhorn https://charts.longhorn.io
 helm install longhorn longhorn/longhorn --version 1.11.2 -n longhorn-system --create-namespace -f values.yaml
 ```
 
-Nodes need `open-iscsi`. `turing-six` (Jetson) has no iSCSI modules, so volumes can't attach there; apps on that
-node use `local-path` instead.
+Nodes need `open-iscsi`. The Jetson kernel on `turing-six` ships without the iSCSI modules, so they were built and
+installed by hand on 2026-12-25 (see [`turing-six-iscsi/`](turing-six-iscsi/)); volumes now attach there. They must be
+rebuilt after a kernel upgrade. Apps that were put on `local-path` because of this can use Longhorn now.
 
 > **`values.yaml` matches the live cluster** (checked 2026-12-23 by rendering the chart with it and running
 > `kubectl diff`). `helm get values longhorn` shows no user values, because the release was installed without
@@ -32,6 +33,7 @@ node use `local-path` instead.
 | `longhorn-values.yaml` | An older full copy of the chart values, with mixed image tags (`v1.4.0`, `v1.11.0`). Not what is installed. |
 | `restricted_sc.yaml` | A `restricted-sc` StorageClass (3 replicas, node selector `storage`). **Not applied**; it doesn't exist in the cluster. |
 | `longhorn-pvc.yaml` | A ReadWriteMany PVC bound to a PV `longhorn-pv`, which doesn't exist. Not used. |
+| `turing-six-iscsi/` | Build script and notes for the iSCSI kernel modules on `turing-six` (the Jetson kernel doesn't include them) |
 | `lh-test.yaml` | A test pod in the `keycloak` namespace that mounts Keycloak's Postgres volume `pg-pvc-lh`. **Don't apply it**: the volume is RWO and Postgres is using it. |
 
 ## What is deployed
@@ -66,7 +68,7 @@ the volume is attached (where the engine runs). Things the picture shows:
 - **All replicas are on `turing-one` to `turing-six`.** `turing-six` holds a copy of every volume. The other five nodes
   (`turing-eight`, `dragon-two`, `radxa-dragon-q6a`, `rock-pi-4b`, `latte-panda`) have a Longhorn disk but no replicas,
   because replica auto-balance is disabled and existing replicas never move.
-- **`turing-six` has no ring.** It has no iSCSI modules, so volumes can't attach there, but it can still store replicas.
+- **`turing-six` has no ring.** The diagram was drawn before iSCSI was added to it (2026-12-25, see [`turing-six-iscsi/`](turing-six-iscsi/)), so no engine ran there then; it holds replicas of every volume.
 - **Most engines run on a node without a replica.** For 14 of the 19 attached volumes the engine is on a node that holds no
   copy (data locality is disabled), so that volume's I/O crosses the network.
 - **One volume is detached:** `jupyter/claim-admin` (grey row, stopped replicas).
