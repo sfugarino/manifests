@@ -98,6 +98,19 @@ GPU profile uses an image built for the Orin. Three pieces make it work:
    # (True, 'Orin', ['sm_87'])
    ```
 
+4. **Try the CUDA demo**, [`examples/cuda_demo.py`](examples/cuda_demo.py). It compares CPU and GPU matrix multiplies and
+   elementwise maths, shows memory use, trains a small network on the GPU and compares fp32 with fp16. In a GPU Server
+   notebook, fetch it and run it (each `# %%` in the file is a cell):
+
+   ```python
+   !curl -fsSLO https://raw.githubusercontent.com/sfugarino/manifests/master/jupyter/examples/cuda_demo.py
+   %run cuda_demo.py
+   ```
+
+   Tested on the Orin Nano on 2026-12-25: a 2048 x 2048 matrix multiply ran about 13 times faster on the GPU in fp32 and
+   about 50 times faster in fp16 than on the CPU. It needs only `torch` and `numpy`, and on the CPU profile it stops with a
+   message saying so. The sizes are small because the four GPU Servers share the Orin Nano's one 8 GB GPU.
+
 ## Other things to know
 
 - A running server keeps its old image. After changing the image or the profile, stop the server from
