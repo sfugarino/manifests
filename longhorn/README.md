@@ -56,6 +56,24 @@ kubectl get pvc -A | grep longhorn
 Apps with stateful pods use the node label `homelab/stateful=true` to choose nodes where Longhorn volumes can
 follow them. That label is set by hand and isn't in git.
 
+## Volumes, replicas and nodes
+
+![Longhorn: 20 volumes with 3 replicas each, shown against the 11 nodes](volumes-and-replicas.png)
+
+Captured 2026-12-25: 20 volumes, 60 replicas, 483 GiB provisioned. Each dot is a replica; a gold ring is the node where
+the volume is attached (where the engine runs). Things the picture shows:
+
+- **All replicas are on `turing-one` to `turing-six`.** `turing-six` holds a copy of every volume. The other five nodes
+  (`turing-eight`, `dragon-two`, `radxa-dragon-q6a`, `rock-pi-4b`, `latte-panda`) have a Longhorn disk but no replicas,
+  because replica auto-balance is disabled and existing replicas never move.
+- **`turing-six` has no ring.** It has no iSCSI modules, so volumes can't attach there, but it can still store replicas.
+- **Most engines run on a node without a replica.** For 14 of the 19 attached volumes the engine is on a node that holds no
+  copy (data locality is disabled), so that volume's I/O crosses the network.
+- **One volume is detached:** `jupyter/claim-admin` (grey row, stopped replicas).
+
+The image is drawn from the Longhorn resources (`volumes.longhorn.io`, `replicas.longhorn.io`, `nodes.longhorn.io`), so it
+goes out of date as volumes are added; redraw it when the layout changes.
+
 ## Backups
 
 **None.** The `default` backup target has no URL and is not available, and there are no recurring jobs. Losing
