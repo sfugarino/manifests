@@ -113,8 +113,14 @@ data:
                 for k, v in r.getheaders():
                     if k.lower() not in HOP:
                         self.send_header(k, v)
-                self.send_header("Transfer-Encoding", "chunked")
+                # HEAD, 204 and 304 replies have no body: a chunked terminator here would be read as the start of the next reply
+                nobody = self.command == "HEAD" or r.status in (204, 304) or r.status < 200
+                if not nobody:
+                    self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
+                if nobody:
+                    c.close()
+                    return
                 while True:
                     d = r.read1(65536)
                     if not d:
