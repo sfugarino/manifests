@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { k8s, cached, optional, clearCache, parseCpu, parseMem, K8sError } from './k8s.js';
@@ -14,11 +15,22 @@ app.use(express.json({ limit: '512kb' }));
 
 // ---- who is calling, and an audit trail -------------------------------------------------------------------------
 const audit = [];
+// With AUDIT_FILE set, entries are also appended there (JSON lines) and the last 300 are reloaded at start-up,
+// so the audit log survives a restart. Without it the log lives in memory only (it is always printed to stdout too).
+const AUDIT_FILE = process.env.AUDIT_FILE || '';
+if (AUDIT_FILE) {
+  try {
+    const lines = fs.readFileSync(AUDIT_FILE, 'utf8').split('\n').filter(Boolean).slice(-300);
+    for (const l of lines) { try { audit.push(JSON.parse(l)); } catch { /* skip a torn line */ } }
+    fs.writeFileSync(AUDIT_FILE, audit.map((e) => JSON.stringify(e) + '\n').join(''));   // trim the file to what was kept
+  } catch (e) { if (e.code !== 'ENOENT') console.error('audit file not readable:', e.message); }
+}
 const who = (req) => req.get('x-forwarded-email') || req.get('x-forwarded-user') || req.get('x-forwarded-preferred-username') || 'anonymous';
 function record(req, action, detail, ok) {
   const e = { time: new Date().toISOString(), user: who(req), action, detail, ok };
   audit.push(e); if (audit.length > 300) audit.shift();
   console.log(JSON.stringify({ audit: e }));
+  if (AUDIT_FILE) fs.appendFile(AUDIT_FILE, JSON.stringify(e) + '\n', (err) => { if (err) console.error('audit file write failed:', err.message); });
 }
 // Browsers cannot send application/json cross-site without a preflight, so requiring it blocks CSRF on the POST routes.
 app.use((req, res, next) => {

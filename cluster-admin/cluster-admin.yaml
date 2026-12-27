@@ -92,6 +92,17 @@ roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster
 subjects:
 - { kind: ServiceAccount, name: cluster-admin, namespace: cluster-admin }
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cluster-admin-audit
+  namespace: cluster-admin
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: { storage: 1Gi }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -100,6 +111,7 @@ metadata:
   labels: { app: cluster-admin }
 spec:
   replicas: 1
+  strategy: { type: Recreate }       # the audit volume is ReadWriteOnce: the old pod must let go before the new one starts
   selector:
     matchLabels: { app: cluster-admin }
   template:
@@ -121,16 +133,18 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
+        fsGroup: 1000
         seccompProfile: { type: RuntimeDefault }
       containers:
       - name: cluster-admin
-        image: localhost:30500/cluster-admin:20261227-gwlinks    # build.sh prints the tag
+        image: localhost:30500/cluster-admin:20261227-audit    # build.sh prints the tag
         imagePullPolicy: IfNotPresent
         ports:
         - { name: http, containerPort: 8080 }
         env:
         - { name: ADMIN_MODE, value: readwrite }       # readonly | readwrite
         - { name: KUBECTL_TIMEOUT_MS, value: "60000" }
+        - { name: AUDIT_FILE, value: /data/audit.jsonl }   # keeps the audit log across restarts
         readinessProbe:
           httpGet: { path: /healthz, port: http }
         livenessProbe:
@@ -145,7 +159,10 @@ spec:
           capabilities: { drop: [ALL] }
         volumeMounts:
         - { name: tmp, mountPath: /tmp }               # kubectl's discovery cache
+        - { name: audit, mountPath: /data }
       volumes:
+      - name: audit
+        persistentVolumeClaim: { claimName: cluster-admin-audit }
       - name: tmp
         emptyDir: { sizeLimit: 128Mi }
 ---

@@ -171,7 +171,7 @@ Other protections:
 - **Read-only mode.** Set `ADMIN_MODE=readonly` and delete the writer binding for a view-only console.
 - **Confirmation dialogs** for every action in the UI (delete, scale, restart, cordon, run).
 - **CSRF.** The API only accepts `application/json` for POST requests, which browsers cannot send cross-site without a preflight, so other content types get `415`.
-- **Audit log.** The last 300 actions and commands are kept in memory and shown on the *Audit log* page. Every entry is also printed to the pod log as a JSON line.
+- **Audit log.** The last 300 actions and commands are shown on the *Audit log* page. Each entry is appended to `/data/audit.jsonl` on a 1 GiB Longhorn volume (`cluster-admin-audit`, set with `AUDIT_FILE`) and reloaded at start-up, so the log survives a restart. Every entry is also printed to the pod log as a JSON line. Because that volume is ReadWriteOnce, the Deployment uses the `Recreate` strategy: an update briefly takes the console down.
   ```
   kubectl -n cluster-admin logs deploy/cluster-admin | grep audit
   ```

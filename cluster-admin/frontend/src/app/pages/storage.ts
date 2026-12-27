@@ -13,7 +13,7 @@ import { Chip, PageHead, StateBox } from '../ui';
         <div class="card stat"><span class="l">Claims</span><span class="v">{{ s.claims.length }}</span></div>
         <div class="card stat" [class.ok]="!unbound(s.claims.length)" [class.warn]="unbound(s.claims.length)"><span class="l">Not bound</span><span class="v">{{ s.claims.length - bound() }}</span></div>
         <div class="card stat"><span class="l">Volumes</span><span class="v">{{ s.volumes.total }}</span>
-          <span class="s">@for (k of keys(s.volumes.byPhase); track k) { {{ s.volumes.byPhase[k] }} {{ k }} · }</span></div>
+          <span class="s">@for (k of keys(s.volumes.byPhase); track k; let last = $last) { {{ s.volumes.byPhase[k] }} {{ k }}@if (!last) { · } }</span></div>
         <div class="card stat"><span class="l">Storage classes</span><span class="v">{{ s.classes.length }}</span>
           <span class="s">@for (c of s.classes; track c.name) { {{ c.name }}{{ c.default ? ' (default)' : '' }} }</span></div>
       </div>
