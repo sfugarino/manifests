@@ -25,10 +25,29 @@ kubeEtcd:
 alertmanager:
   alertmanagerSpec:
     configSecret: alertmanager-ntfy-config
+    # Silences and the notification log live on a Longhorn volume (they were lost on every restart on an emptyDir).
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: longhorn
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 1Gi
 
 # Grafana's Service was made a LoadBalancer by hand before this release was managed with values. Keep it in the values so a
 # Helm upgrade doesn't turn it back into a ClusterIP (which is what happened on 2026-12-23).
 grafana:
+  # Grafana's database (users, preferences, anything edited in the UI) lives on a Longhorn volume; it was an emptyDir.
+  # Dashboards come from ConfigMaps, so they are not stored here. The volume is ReadWriteOnce, so updates must stop the
+  # old pod before the new one starts.
+  persistence:
+    enabled: true
+    type: pvc
+    storageClassName: longhorn
+    size: 2Gi
+  deploymentStrategy:
+    type: Recreate
   service:
     type: LoadBalancer
     annotations:

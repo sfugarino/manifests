@@ -13,7 +13,7 @@ Grafana 13.0.1 is not installed from this directory. It comes with the `kube-pro
 | Login | user `admin`; the password is in the Secret `prometeus-stack-grafana` (key `admin-password`) |
 | Datasources | Prometheus and Alertmanager, provisioned from a ConfigMap. There is no Loki datasource. |
 | Dashboards | 30 ConfigMaps with the label `grafana_dashboard=1`, loaded by the sidecar: 28 from the stack and the Ollama and Tensorfold dashboards from this directory |
-| Storage | `emptyDir`. Dashboards, users and settings made in the Grafana UI are lost when the pod restarts. Keep dashboards as ConfigMaps (as here) so they survive. |
+| Storage | A 2Gi Longhorn volume (since 2026-12-27) holds Grafana's database, so users and UI settings survive a restart. Keep dashboards as ConfigMaps (as here) anyway, so they can be rebuilt from git. |
 
 ```bash
 kubectl -n monitoring get secret prometeus-stack-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo

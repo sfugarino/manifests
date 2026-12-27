@@ -3,10 +3,12 @@
 `kube-prometheus-stack` 84.5.0 (Prometheus Operator v0.90.1), Helm release **`prometeus-stack`** (sic: that is the
 release name, and every object is named after it), namespace `monitoring`.
 
-> **Prometheus is persistent; Alertmanager and Grafana are not.** Prometheus stores its data on a 30Gi Longhorn
-> volume (since 2026-12-23; retention 20d, capped at 24GB, set in `values-alerting.yaml`). Alertmanager and
-> Grafana still use `emptyDir`, so a restart loses silences and any dashboards, users or settings made in the
-> Grafana UI. The Longhorn volume has no backups yet (see `../longhorn/README.md`).
+> **Prometheus, Alertmanager and Grafana all keep their data on Longhorn volumes** (Prometheus since 2026-12-23,
+> Alertmanager and Grafana since 2026-12-27, all set in `values-alerting.yaml`): 30Gi for Prometheus (retention 20d,
+> capped at 24GB), 1Gi for Alertmanager (silences and the notification log) and 2Gi for Grafana (its database: users and
+> anything made in the UI; dashboards come from ConfigMaps). Grafana's volume is ReadWriteOnce, so its Deployment uses the
+> `Recreate` strategy. When the volume was added Grafana started with an empty database, so the Keycloak user signed in
+> again. None of the volumes has a backup yet (see `../longhorn/README.md`).
 
 ## Files
 
