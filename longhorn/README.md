@@ -72,8 +72,10 @@ the volume is attached (where the engine runs). Things the picture shows:
 - **Replicas now sit on 10 of the 11 nodes.** `dragon-two` holds 6, and `latte-panda`, `radxa-dragon-q6a` and `rock-pi-4b`
   one each, because a pod runs there. Only `turing-eight` holds none. Replica auto-balance is still disabled, so replicas
   move only when locality asks for one.
-- **`latte-panda` has 84 GiB free** and the two small boards have slower disks. If they should stay out of the replica
-  pool, disable scheduling on them in Longhorn.
+- **Scheduling is off on `latte-panda`, `radxa-dragon-q6a` and `rock-pi-4b`** (set live 2026-12-27): they have little
+  free space or slower disks, so they get no new replicas. The one replica each already holds was left in place. This is
+  a setting on the Longhorn node objects, not in `values.yaml`, so a reinstall turns it back on:
+  `kubectl -n longhorn-system patch nodes.longhorn.io <node> --type merge -p '{"spec":{"allowScheduling":false}}'`.
 - **The registry volume took longest.** Its fourth replica (50 GiB volume, large snapshot chain) sat at 51% for about
   half an hour before it finished and the extra copy was dropped.
 - **All 20 volumes are attached and healthy**, including `jupyter/claim-admin`, which was detached on 2026-12-25.
