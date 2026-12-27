@@ -74,10 +74,11 @@ the volume is attached (where the engine runs). Things the picture shows:
 - **Every node holds at least one replica.** `dragon-two` holds 6, and `turing-eight`, `radxa-dragon-q6a`,
   `latte-panda` and `rock-pi-4b` one or two each, because a pod runs there. Replica auto-balance is still disabled, so
   replicas move only when locality asks for one.
-- **Scheduling is off on `latte-panda`** (set live 2026-12-27; 84 GiB free), so it gets no new replicas; its one
-  existing replica was left in place. `rock-pi-4b` and `radxa-dragon-q6a` were switched off the same day but are
-  scheduling again as of the capture, and now hold replicas of newer volumes. Scheduling is a setting on the Longhorn
-  node objects, not in `values.yaml`, so a reinstall turns it back on:
+- **Scheduling is off on `latte-panda`, `radxa-dragon-q6a` and `rock-pi-4b`** (set live 2026-12-27): they have little
+  free space or slower disks, so they get no new replicas. The replicas they already hold were left in place. Scheduling
+  was found switched back on for the last two later that day (cause unknown, so a new volume put a replica on
+  `rock-pi-4b`) and was turned off again. It is a setting on the Longhorn node objects, not in `values.yaml`, so a
+  reinstall turns it back on:
   `kubectl -n longhorn-system patch nodes.longhorn.io <node> --type merge -p '{"spec":{"allowScheduling":false}}'`.
 - **The registry volume took longest.** Its fourth replica (50 GiB volume, large snapshot chain) sat at 51% for about
   half an hour before it finished and the extra copy was dropped.
