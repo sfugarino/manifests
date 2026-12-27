@@ -16,6 +16,15 @@ Requests come in over the LAN to a MetalLB address, pass the Keycloak sign-in (t
 OIDC support), and reach pods that the scheduler spreads across the 11 nodes. Longhorn provides replicated volumes on the
 nodes' own disks. Pods move between nodes, so the diagram shows layers, not which pod is on which node.
 
+### Network
+
+![Cluster network: home LAN, MetalLB addresses, the overlay inside the cluster, the 11 nodes, and who may talk to what](docs/network.png)
+
+All 11 nodes share one flat LAN behind the router. MetalLB (layer 2) gives each of the 26 LoadBalancer Services its own LAN
+address, and Flannel's VXLAN overlay carries pod traffic between nodes. `turing-one` is the only control-plane node.
+Addresses are left out of the picture on purpose. The router's DHCP pool still overlaps the MetalLB ranges
+(shrinking it is pending).
+
 ## Things worth a look
 
 - **Jetson GPU time-slicing on k3s** ([`gpu/`](gpu/), [`jupyter/`](jupyter/)): two Jetson boards run
