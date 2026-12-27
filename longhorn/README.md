@@ -27,7 +27,7 @@ rebuilt after a kernel upgrade. Apps that were put on `local-path` because of th
 
 | File | Purpose |
 |---|---|
-| `values.yaml` | Helm values matching the live cluster: driver-deployer pin, `nodeDownPodDeletionPolicy` |
+| `values.yaml` | Helm values matching the live cluster: driver-deployer pin, `nodeDownPodDeletionPolicy`, data locality `best-effort` |
 | `ui-lan.yaml` | LAN access to the UI: a LoadBalancer Service `longhorn-ui-lan` at `10.0.0.240` (`externalTrafficPolicy: Local`) and a NetworkPolicy that allows only the workstation `10.0.0.226`. Applied with `kubectl`, not Helm. |
 | `default-values.yaml` | The chart's default values, for reference |
 | `longhorn-values.yaml` | An older full copy of the chart values, with mixed image tags (`v1.4.0`, `v1.11.0`). Not what is installed. |
@@ -62,16 +62,21 @@ follow them. That label is set by hand and isn't in git.
 
 ![Longhorn: 20 volumes with 3 replicas each, shown against the 11 nodes](volumes-and-replicas.png)
 
-Captured 2026-12-25: 20 volumes, 60 replicas, 483 GiB provisioned. Each dot is a replica; a gold ring is the node where
+Captured 2026-12-27: 20 volumes, 60 replicas, 483 GiB provisioned. Each dot is a replica; a gold ring is the node where
 the volume is attached (where the engine runs). Things the picture shows:
 
-- **All replicas are on `turing-one` to `turing-six`.** `turing-six` holds a copy of every volume. The other five nodes
-  (`turing-eight`, `dragon-two`, `radxa-dragon-q6a`, `rock-pi-4b`, `latte-panda`) have a Longhorn disk but no replicas,
-  because replica auto-balance is disabled and existing replicas never move.
-- **`turing-six` has no ring.** The diagram was drawn before iSCSI was added to it (2026-12-25, see [`turing-six-iscsi/`](turing-six-iscsi/)), so no engine ran there then; it holds replicas of every volume.
-- **Most engines run on a node without a replica.** For 14 of the 19 attached volumes the engine is on a node that holds no
-  copy (data locality is disabled), so that volume's I/O crosses the network.
-- **One volume is detached:** `jupyter/claim-admin` (grey row, stopped replicas).
+- **Every attached volume has a replica on its engine node.** Data locality is `best-effort` (set 2026-12-26 in
+  `values.yaml`, the live setting, the `longhorn` StorageClass and each existing volume). Before that, 14 of 19 attached
+  volumes ran their engine on a node with no copy, so their I/O crossed the network. Longhorn built the local copies
+  and dropped a remote one each, so the layout shifted on its own: `turing-six` went from a copy of every volume to 16.
+- **Replicas now sit on 10 of the 11 nodes.** `dragon-two` holds 6, and `latte-panda`, `radxa-dragon-q6a` and `rock-pi-4b`
+  one each, because a pod runs there. Only `turing-eight` holds none. Replica auto-balance is still disabled, so replicas
+  move only when locality asks for one.
+- **`latte-panda` has 84 GiB free** and the two small boards have slower disks. If they should stay out of the replica
+  pool, disable scheduling on them in Longhorn.
+- **The registry volume took longest.** Its fourth replica (50 GiB volume, large snapshot chain) sat at 51% for about
+  half an hour before it finished and the extra copy was dropped.
+- **All 20 volumes are attached and healthy**, including `jupyter/claim-admin`, which was detached on 2026-12-25.
 
 The image is drawn from the Longhorn resources (`volumes.longhorn.io`, `replicas.longhorn.io`, `nodes.longhorn.io`), so it
 goes out of date as volumes are added; redraw it when the layout changes.
@@ -85,5 +90,5 @@ To get backups, point a backup target at S3 or NFS (MinIO is in this cluster) an
 
 ## Checked (2026-12-23)
 
-- The release is `deployed`, all 11 Longhorn nodes are ready, and all 10 volumes are attached and healthy.
+- The release is `deployed`, all 11 Longhorn nodes are ready, and all 10 volumes were attached and healthy (20 by 2026-12-27).
 - Not checked: restoring a volume, a replica rebuild after a node loss, or upgrading the chart.

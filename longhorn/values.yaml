@@ -7,7 +7,11 @@ longhornDriver:
     kubernetes.io/hostname: turing-two
 # The UI Service is left as the chart's ClusterIP. LAN access (10.0.0.240) is a separate Service plus a
 # NetworkPolicy in ui-lan.yaml, because the chart can't set externalTrafficPolicy.
+persistence:
+  # Keep one replica on the node that runs the pod when there is room (reads stay local). Set live 2026-12-26.
+  defaultDataLocality: best-effort
 defaultSettings:
+  defaultDataLocality: best-effort
   # When a node goes down, force-delete its StatefulSet/Deployment pods so they
   # can restart elsewhere and reattach their volumes (default "do-nothing"
   # leaves them stuck until the node returns). Also set live on 2026-12-18.
