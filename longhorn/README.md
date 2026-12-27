@@ -60,25 +60,30 @@ follow them. That label is set by hand and isn't in git.
 
 ## Volumes, replicas and nodes
 
-![Longhorn: 20 volumes with 3 replicas each, shown against the 11 nodes](volumes-and-replicas.png)
+![Longhorn: 23 volumes with 3 replicas each, shown against the 11 nodes](volumes-and-replicas.png)
 
-Captured 2026-12-27: 20 volumes, 60 replicas, 483 GiB provisioned. Each dot is a replica; a gold ring is the node where
+Captured 2026-12-27: 23 volumes, 69 replicas, 487 GiB provisioned. Each dot is a replica; a gold ring is the node where
 the volume is attached (where the engine runs). Things the picture shows:
 
-- **Every attached volume has a replica on its engine node.** Data locality is `best-effort` (set 2026-12-26 in
+- **Almost every attached volume has a replica on its engine node.** Data locality is `best-effort` (set 2026-12-26 in
   `values.yaml`, the live setting, the `longhorn` StorageClass and each existing volume). Before that, 14 of 19 attached
   volumes ran their engine on a node with no copy, so their I/O crossed the network. Longhorn built the local copies
-  and dropped a remote one each, so the layout shifted on its own: `turing-six` went from a copy of every volume to 16.
-- **Replicas now sit on 10 of the 11 nodes.** `dragon-two` holds 6, and `latte-panda`, `radxa-dragon-q6a` and `rock-pi-4b`
-  one each, because a pod runs there. Only `turing-eight` holds none. Replica auto-balance is still disabled, so replicas
-  move only when locality asks for one.
-- **Scheduling is off on `latte-panda`, `radxa-dragon-q6a` and `rock-pi-4b`** (set live 2026-12-27): they have little
-  free space or slower disks, so they get no new replicas. The one replica each already holds was left in place. This is
-  a setting on the Longhorn node objects, not in `values.yaml`, so a reinstall turns it back on:
+  and dropped a remote one each, so the layout shifted on its own: `turing-six` went from a copy of every volume to 18.
+  The exception is the Grafana volume: its pod runs on `latte-panda`, where scheduling is off, so it reads over the
+  network. Its locality was set to `disabled` so Longhorn stops waiting for a replica it can never place there.
+- **Every node holds at least one replica.** `dragon-two` holds 6, and `turing-eight`, `radxa-dragon-q6a`,
+  `latte-panda` and `rock-pi-4b` one or two each, because a pod runs there. Replica auto-balance is still disabled, so
+  replicas move only when locality asks for one.
+- **Scheduling is off on `latte-panda`** (set live 2026-12-27; 84 GiB free), so it gets no new replicas; its one
+  existing replica was left in place. `rock-pi-4b` and `radxa-dragon-q6a` were switched off the same day but are
+  scheduling again as of the capture, and now hold replicas of newer volumes. Scheduling is a setting on the Longhorn
+  node objects, not in `values.yaml`, so a reinstall turns it back on:
   `kubectl -n longhorn-system patch nodes.longhorn.io <node> --type merge -p '{"spec":{"allowScheduling":false}}'`.
 - **The registry volume took longest.** Its fourth replica (50 GiB volume, large snapshot chain) sat at 51% for about
   half an hour before it finished and the extra copy was dropped.
-- **All 20 volumes are attached and healthy**, including `jupyter/claim-admin`, which was detached on 2026-12-25.
+- **Three volumes were added on 2026-12-27:** `cluster-admin-audit` (the Cluster Admin audit log), and Alertmanager's
+  and Grafana's data (`monitoring`), which used to be `emptyDir`. None of the 23 has a backup.
+- **All 23 volumes are attached and healthy**, including `jupyter/claim-admin`, which was detached on 2026-12-25.
 
 The image is drawn from the Longhorn resources (`volumes.longhorn.io`, `replicas.longhorn.io`, `nodes.longhorn.io`), so it
 goes out of date as volumes are added; redraw it when the layout changes.
@@ -92,5 +97,5 @@ To get backups, point a backup target at S3 or NFS (MinIO is in this cluster) an
 
 ## Checked (2026-12-23)
 
-- The release is `deployed`, all 11 Longhorn nodes are ready, and all 10 volumes were attached and healthy (20 by 2026-12-27).
+- The release is `deployed`, all 11 Longhorn nodes are ready, and all 10 volumes were attached and healthy (23 by 2026-12-27).
 - Not checked: restoring a volume, a replica rebuild after a node loss, or upgrading the chart.
