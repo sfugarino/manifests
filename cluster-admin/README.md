@@ -80,21 +80,8 @@ Restart a rollout, scale replicas up or down, or run a CronJob on demand. Every 
 
 ### Network
 
-Every LoadBalancer and NodePort Service in one table, sorted by external address, so it doubles as a map of the MetalLB
-addresses in use. (The addresses are masked as `10.0.0.xxx` in this screenshot.)
-
-- **External address.** The LAN address MetalLB gave the Service. It is a link that opens the Service in a new tab: `https`
-  when the Service offers 443 or 8443, otherwise `http`, with the port added when it isn't 80 or 443. Services that aren't
-  web servers (a database, for example) stay plain text, and NodePort Services have no external address, so they show `–`.
-  A Service behind a Gateway only answers to its hostname, so those links use the hostname (for example the RabbitMQ and
-  ntfy gateways), which has to resolve on your machine.
-- **Type.** `LoadBalancer` or `NodePort`. A LoadBalancer with no address yet is highlighted as a warning, usually because the
-  MetalLB pool is exhausted or its speaker isn't running.
-- **Ports.** `port:nodePort/protocol`, the Service port followed by the port opened on every node.
-- **Traffic policy.** `Cluster` spreads traffic across all the Service's pods and hides the client's address. `Local` keeps it
-  on the node that received it and preserves the client address, but only nodes that run a pod answer.
-
-The table refreshes on its own (the control above it sets how often).
+Every LoadBalancer and NodePort Service, sorted by external address. Addresses are links to the service, using the gateway
+hostname where the service sits behind one. They are masked as `10.0.0.xxx` here.
 
 ![Network](SCREENSHOTS/network.png)
 
