@@ -15,7 +15,10 @@ import { Chip, PageHead, StateBox } from '../ui';
           <tbody>
             @for (s of rows; track s.namespace + s.name) {
               <tr>
-                <td class="mono strong">@if (s.external) { {{ s.external }} } @else { <span class="muted">–</span> }</td>
+                <td class="mono strong">
+                  @if (s.urls.length) { @for (u of s.urls; track u.url; let last = $last) { <a [href]="u.url" target="_blank" rel="noopener noreferrer">{{ u.host }}</a>@if (!last) {, } } }
+                  @else if (s.external) { {{ s.external }} } @else { <span class="muted">–</span> }
+                </td>
                 <td class="wrap">{{ s.name }}</td><td>{{ s.namespace }}</td>
                 <td><chip [text]="s.type" [kind]="s.type === 'LoadBalancer' && !s.external ? 'warn' : 'muted'" /></td>
                 <td class="mono small">{{ s.ports }}</td><td class="muted">{{ s.policy }}</td>

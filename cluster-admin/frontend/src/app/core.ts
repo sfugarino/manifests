@@ -39,7 +39,7 @@ export interface Workload {
   scalable: boolean; schedule?: string; suspended?: boolean; lastRun?: number | null;
 }
 export interface EventInfo { type: string; reason: string; message: string; count: number; namespace: string; object: string; age: number }
-export interface ServiceInfo { namespace: string; name: string; type: string; clusterIP: string; external: string; ports: string; policy: string }
+export interface ServiceInfo { namespace: string; name: string; type: string; clusterIP: string; external: string; ports: string; policy: string; urls: { host: string; url: string }[] }
 export interface Storage {
   claims: { namespace: string; name: string; status: string; capacity: string; storageClass: string; volume: string; modes: string; age: number }[];
   volumes: { total: number; byPhase: Record<string, number> };

@@ -257,13 +257,35 @@ app.get('/api/events', wrap(async (req, res) => {
   })));
 }));
 
+// Browser links for a service's external addresses: only for ports that normally speak HTTP, https preferred.
+// A Service in front of a Gateway API gateway only answers to the gateway's hostname, so link to that instead of the IP.
+const WEB_PORTS = new Set([80, 443, 8080, 8090, 8091, 8188, 8200, 8443, 9001, 11434]);
+const HTTPS_PORTS = new Set([443, 8443]);
+function serviceUrls(s, gwHost) {
+  const ports = (s.spec.ports || []).filter((p) => p.protocol === 'TCP' && WEB_PORTS.has(p.port)).map((p) => p.port);
+  if (!ports.length) return [];
+  const port = ports.find((p) => HTTPS_PORTS.has(p)) ?? ports[0];
+  const scheme = HTTPS_PORTS.has(port) ? 'https' : 'http';
+  const dflt = (scheme === 'https' && port === 443) || (scheme === 'http' && port === 80);
+  return (s.status.loadBalancer?.ingress || []).map((i) => i.ip || i.hostname).filter(Boolean)
+    .map((h) => ({ host: h, url: `${scheme}://${gwHost || h}${dflt ? '' : `:${port}`}` }));
+}
+
 app.get('/api/services', wrap(async (_req, res) => {
   const svcs = await cached('/api/v1/services');
+  const gw = {};
+  try {
+    for (const g of (await cached('/apis/gateway.networking.k8s.io/v1/gateways')).items) {
+      const h = (g.spec.listeners || []).map((l) => l.hostname).find(Boolean);
+      if (h) gw[`${g.metadata.namespace}/${g.metadata.name}`] = h;
+    }
+  } catch { /* gateways unreadable: fall back to plain IP links */ }
   res.json(svcs.items.filter((s) => s.spec.type !== 'ClusterIP').map((s) => ({
     namespace: s.metadata.namespace, name: s.metadata.name, type: s.spec.type, clusterIP: s.spec.clusterIP,
     external: (s.status.loadBalancer?.ingress || []).map((i) => i.ip || i.hostname).join(', '),
     ports: (s.spec.ports || []).map((p) => `${p.port}${p.nodePort ? `:${p.nodePort}` : ''}/${p.protocol}`).join(', '),
     policy: s.spec.externalTrafficPolicy || '',
+    urls: serviceUrls(s, gw[`${s.metadata.namespace}/${s.spec.selector?.['gateway.networking.k8s.io/gateway-name']}`]),
   })).sort((a, b) => a.external.localeCompare(b.external, undefined, { numeric: true })));
 }));
 

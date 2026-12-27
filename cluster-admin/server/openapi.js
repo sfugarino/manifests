@@ -41,7 +41,7 @@ export const spec = {
     '/api/workloads': list('Workloads', 'Read', 'Deployments, StatefulSets, DaemonSets and CronJobs with ready and desired counts and images.', arrOf('Workload')),
     '/api/events': list('Events', 'Read', 'The latest 300 events, newest first.', arrOf('Event'),
       [{ name: 'type', in: 'query', schema: { type: 'string', enum: ['Warning'] }, description: 'Only warnings' }]),
-    '/api/services': list('LoadBalancer and NodePort services', 'Read', 'Sorted by external address.', { type: 'array', items: { type: 'object' } }),
+    '/api/services': list('LoadBalancer and NodePort services', 'Read', 'Sorted by external address. `urls` lists a browser link per external address when the service has a web port.', { type: 'array', items: { type: 'object' } }),
     '/api/storage': list('Storage', 'Read', 'PersistentVolumeClaims, volume phases and storage classes.', { type: 'object' }),
     '/api/audit': list('Audit log', 'Audit', 'Up to 300 most recent actions and kubectl commands, newest first. Kept in memory: it is cleared when the pod restarts (every entry is also written to the pod log).', arrOf('AuditEntry')),
     '/api/actions': { post: { summary: 'Run an action', tags: ['Write'],
