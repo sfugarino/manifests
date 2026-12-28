@@ -33,6 +33,12 @@ spec:
         # Two concurrent requests (e.g. Open WebUI + another client) instead of queueing
         - name: OLLAMA_NUM_PARALLEL
           value: "2"
+        # Quantised KV cache (needs flash attention): about half the KV memory
+        - name: OLLAMA_KV_CACHE_TYPE
+          value: "q8_0"
+        # Never hold two models at once: TensorFold shares this board's unified memory
+        - name: OLLAMA_MAX_LOADED_MODELS
+          value: "1"
         # Unload an idle model after 10m: TensorFold shares this board's unified memory
         - name: OLLAMA_KEEP_ALIVE
           value: "10m"
