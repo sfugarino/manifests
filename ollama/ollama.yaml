@@ -94,6 +94,8 @@ metadata:
     metallb.io/loadBalancerIPs: 10.0.0.246
 spec:
   type: LoadBalancer
+  # WARNING: the live selector is `app: ollama-proxy` (the proxy fronts Ollama; see ../dashboard/grafana/README.md). `kubectl apply` of this
+  # file MERGES `name: ollama` into it and leaves the Service with no endpoints. Patch the selector back or don't apply this Service.
   # Local keeps the client's real address, which networkpolicy.yaml needs.
   externalTrafficPolicy: Local
   selector:

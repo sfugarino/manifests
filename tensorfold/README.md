@@ -29,7 +29,7 @@ Set as environment variables when running `install.sh`. Re-running it applies th
 | `TENSORFOLD_MODEL` | `TensorFold/Qwen3.6-35B-A3B-MLX-4bit-MTP@81169a9…` | Repo id, optionally `@revision`. The default is Qwen3.6-35B-A3B (MoE, 3B active) in MLX 4-bit with its MTP layer, pinned to the revision TensorFold tested. See [Choosing a model](#choosing-a-model). |
 | `TENSORFOLD_DRAFTER` | the default model itself | Drafter for speculative decoding, pulled alongside the model and passed as `--drafter`. Qwen3.6 names itself to turn on its MTP layer. Setting only `TENSORFOLD_MODEL` clears it; set it for models that need a separate one, e.g. `z-lab/Qwen3.8-27B-DFlash2`. |
 | `TENSORFOLD_CONTEXT` | `32768` | Prompt + reply tokens |
-| `TENSORFOLD_PARALLEL` | `2` | Concurrent requests |
+| `TENSORFOLD_PARALLEL` | `2` | Concurrent requests. 1 frees KV memory but queues a second client; it didn't change single-request speed (see [Tuning](#tuning)) |
 | `TENSORFOLD_PROMPT_CACHE_GIB` | `8` | In-memory prompt cache. TensorFold's default takes half the free unified memory, which would crowd out Ollama. 4 filled up and evicted long prompts (a Qwen4 prompt state is ~200 MB) |
 | `TENSORFOLD_PROMPT_CACHE_DISK` | *(empty)* | Directory (e.g. `/data/prompt-cache`) for prompt states evicted from memory, passed as `--prompt-cache-disk`. Leave it empty for Qwen4: in 1.4.5 the disk cache runs on `--learn`, and Qwen4 exits at startup with "--learn and --learn-conversations are unsupported" |
 | `TENSORFOLD_EXTRA_ARGS` | *(empty)* | Extra `serve` flags |
@@ -136,6 +136,15 @@ kubectl -n tensorfold get secret tensorfold-engine -o jsonpath='{.data.api-key}'
 ```
 
 Both LoadBalancer IPs are pinned with `metallb.io/loadBalancerIPs`. The router's DHCP range still overlaps the MetalLB pool (`10.0.0.236-254`), and the router once claimed an auto-assigned address (10.0.0.237), which made the web UI unreachable. Ending router DHCP at .235 or lower avoids this.
+
+## Tuning
+
+Measured 2026-12-27 on Qwen3.6-35B-A3B MTP (200 tokens, temperature 0, thinking off): 76 to 78 tokens/s with
+`TENSORFOLD_PARALLEL=2` and 75 to 78 with 1, so parallel only changes memory and queueing. Other `serve` flags in 1.4.5
+that could matter, none of them tested here: `--keep-warm SECONDS` (no cold first request), `--idle-unload SECONDS`
+(release memory when idle, useful next to Ollama), `--no-thinking` or `--reasoning-effort low` (fewer reasoning tokens),
+`--thinking-budget N`, `--loop-guard`, `--max-tokens N` and `--auto-fit`. Pass them in `TENSORFOLD_EXTRA_ARGS`. Leave
+`--prompt-cache-disk` off while Qwen4 is an option (see the table above).
 
 ## Caveats
 

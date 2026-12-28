@@ -15,8 +15,9 @@ the same board's memory for the big chat model.
 | Models | `qwen3.8:latest` (17.7 GB, the default), `qwen3.5:2b` (2.7 GB), `nomic-embed-text:latest` (0.3 GB) |
 
 Settings in `ollama.yaml`: flash attention on, a 32768-token context (auto-sizing would pick 262144 on this
-64 GB unified-memory board), two parallel requests, models unloaded after 10 minutes idle (TensorFold shares the
-memory), and a persistent CUDA kernel cache. A `postStart` hook loads and warms `qwen3.8` once the server is up and
+64 GB unified-memory board), two parallel requests, a quantised KV cache (`OLLAMA_KV_CACHE_TYPE=q8_0`, about half
+the KV memory; needs flash attention), only one model loaded at a time (`OLLAMA_MAX_LOADED_MODELS=1`), models unloaded
+after 10 minutes idle (TensorFold shares the memory), and a persistent CUDA kernel cache. A `postStart` hook loads and warms `qwen3.8` once the server is up and
 never fails the container. The pod requests 2 CPUs and 24Gi of memory.
 
 ```bash
@@ -79,3 +80,11 @@ undo patch in the same README restores direct access.
   three models through the proxy at `10.0.0.246`.
 - The Service selector is `app: ollama-proxy`, and the live PVC is `local-path`, 200Gi, on `turing-six`.
 - Not checked: a generation request, or GPU use during one.
+
+## Tuning (2026-12-27)
+
+Measured on `qwen3.8:latest` (200 tokens, temperature 0, thinking off): generation was 18.6 tokens/s before and 19.0
+after setting the quantised KV cache, one loaded model and `OLLAMA_NUM_PARALLEL=1`; a 4,200-token prompt ran at 250
+tokens/s both times. Single-request speed is bound by memory bandwidth, so these settings save memory and don't
+speed generation up. `OLLAMA_NUM_PARALLEL` is back at 2: Ollama multiplies the context by it (2 x 32k of KV cache), so
+set it to 1 if only one client uses Ollama and memory is tight.
