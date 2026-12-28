@@ -29,6 +29,7 @@ rebuilt after a kernel upgrade. Apps that were put on `local-path` because of th
 |---|---|
 | `values.yaml` | Helm values matching the live cluster: driver-deployer pin, `nodeDownPodDeletionPolicy`, data locality `best-effort` |
 | `ui-lan.yaml` | LAN access to the UI: a LoadBalancer Service `longhorn-ui-lan` at `10.0.0.240` (`externalTrafficPolicy: Local`) and a NetworkPolicy that allows only the workstation `10.0.0.226`. Applied with `kubectl`, not Helm. |
+| `recurring-backup.yaml` | The nightly backup job (`RecurringJob nightly-backup`, 02:00 local, keeps 7), applied with `kubectl` |
 | `default-values.yaml` | The chart's default values, for reference |
 | `longhorn-values.yaml` | An older full copy of the chart values, with mixed image tags (`v1.4.0`, `v1.11.0`). Not what is installed. |
 | `restricted_sc.yaml` | A `restricted-sc` StorageClass (3 replicas, node selector `storage`). **Not applied**; it doesn't exist in the cluster. |
@@ -83,7 +84,7 @@ the volume is attached (where the engine runs). Things the picture shows:
 - **The registry volume took longest.** Its fourth replica (50 GiB volume, large snapshot chain) sat at 51% for about
   half an hour before it finished and the extra copy was dropped.
 - **Three volumes were added on 2026-12-27:** `cluster-admin-audit` (the Cluster Admin audit log), and Alertmanager's
-  and Grafana's data (`monitoring`), which used to be `emptyDir`. None of the 23 has a backup.
+  and Grafana's data (`monitoring`), which used to be `emptyDir`. They had no backup until 2026-12-28 (see [Backups](#backups)).
 - **All 23 volumes are attached and healthy**, including `jupyter/claim-admin`, which was detached on 2026-12-25.
 
 The image is drawn from the Longhorn resources (`volumes.longhorn.io`, `replicas.longhorn.io`, `nodes.longhorn.io`), so it
@@ -91,12 +92,45 @@ goes out of date as volumes are added; redraw it when the layout changes.
 
 ## Backups
 
-**None.** The `default` backup target has no URL and is not available, and there are no recurring jobs. Losing
-volumes, or enough nodes at once, loses the data of everything on Longhorn (Keycloak's database, RabbitMQ,
-Vault, the Docker registry, Open WebUI). Replicas protect against a node failure, not against deleting a PVC.
-To get backups, point a backup target at S3 or NFS (MinIO is in this cluster) and add recurring jobs.
+Backups go to a NAS on the LAN (`10.0.0.3`), set up on 2026-12-28.
+
+| Item | Value |
+|---|---|
+| Backup target | `cifs://10.0.0.3/longhorn` (SMB share `longhorn`; the `BackupTarget` named `default`) |
+| Credentials | Secret `nas-smb-longhorn` in `longhorn-system` (keys `CIFS_USERNAME`, `CIFS_PASSWORD`, user `longhorn`). Not in git. |
+| Schedule | `RecurringJob nightly-backup`: every day at 07:00 UTC (02:00 US Eastern), keep the last 7 per volume, one volume at a time |
+| Scope | Group `default`. Every volume carries the label `recurring-job-group.longhorn.io/default: enabled`, so new volumes are included. To skip one, remove that label. |
+| Manifest | [`recurring-backup.yaml`](recurring-backup.yaml) |
+
+Set the target and credentials (live settings, not in `values.yaml`, so a reinstall loses them):
+
+```bash
+kubectl -n longhorn-system create secret generic nas-smb-longhorn \
+  --from-literal=CIFS_USERNAME=longhorn --from-literal=CIFS_PASSWORD='<password>'
+kubectl -n longhorn-system patch backuptargets.longhorn.io default --type merge \
+  -p '{"spec":{"backupTargetURL":"cifs://10.0.0.3/longhorn","credentialSecret":"nas-smb-longhorn"}}'
+kubectl apply -f recurring-backup.yaml
+```
+
+Restore a backup into a new volume with a `Volume` whose `spec.fromBackup` is
+`cifs://10.0.0.3/longhorn?backup=<backup-name>&volume=<volume-name>` (or use the UI's Backup page). It restores while
+attached, then detaches when done; mount it with a PV and PVC.
+
+Things to know:
+
+- **NFS doesn't work with this NAS.** It serves NFSv3 only and Longhorn needs NFSv4 (every version failed with
+  "Protocol not supported"), so the target uses SMB.
+- **Tested (2026-12-28):** a manual backup of `ntfy/ntfy-data` completed and wrote `backupstore/` to the share; restoring it
+  into a new volume gave the same files (`cache.db`, `user.db`) as the live volume. The nightly job's first full run was
+  not yet checked when this was written.
+- **Not off-site.** The NAS is on the same LAN, so fire, theft or a power surge can take both the cluster and the backups.
+- **Prometheus is 28 of the roughly 45 GB** and is only metrics history; exclude it with the label above if the traffic bothers you.
+- **Databases:** Longhorn backups of a running database are crash-consistent, not application-consistent. A nightly
+  dump of Keycloak's Postgres would be safer. Not set up.
+- **The share's security:** guest access on the `longhorn` share was on when this was set up, so anyone on the LAN could
+  read or delete the backups. Turn it off in the NAS admin page and use only the `longhorn` user.
 
 ## Checked (2026-12-23)
 
 - The release is `deployed`, all 11 Longhorn nodes are ready, and all 10 volumes were attached and healthy (23 by 2026-12-27).
-- Not checked: restoring a volume, a replica rebuild after a node loss, or upgrading the chart.
+- Not checked: a replica rebuild after a node loss, or upgrading the chart.

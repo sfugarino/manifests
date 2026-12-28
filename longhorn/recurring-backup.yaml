@@ -1,0 +1,24 @@
+# Nightly Longhorn backup of every volume to the NAS (backup target
+# cifs://10.0.0.3/longhorn, set on the BackupTarget "default").
+#
+# Volumes join the "default" group automatically, so this covers all current
+# volumes and any created later. To exclude one volume, remove its label
+# recurring-job-group.longhorn.io/default (or set it to disabled).
+#
+# cron is evaluated in UTC: 07:00 UTC is 02:00 US Eastern (winter).
+# retain: 7 keeps the seven newest backups of each volume.
+# concurrency: 1 runs one volume at a time to spare the Jetson/Radxa disks.
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: nightly-backup
+  namespace: longhorn-system
+spec:
+  task: backup
+  cron: "0 7 * * *"
+  retain: 7
+  concurrency: 1
+  groups:
+    - default
+  labels:
+    schedule: nightly
