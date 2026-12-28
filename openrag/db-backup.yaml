@@ -1,0 +1,65 @@
+# Nightly online backup of Langflow's SQLite database (OpenRAG's flows).
+#
+# Uses SQLite's backup API for a consistent copy while Langflow is running
+# (WAL mode). Runs Langflow's own image on the same node as Langflow (its
+# volume is ReadWriteOnce) and writes to /app/data/db-backups on the same
+# volume, which the nightly Longhorn backup (07:00 UTC) copies to the NAS.
+# Keeps the 7 newest copies. Apply with kubectl; the Helm chart doesn't own it.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: langflow-db-backup
+  namespace: openrag
+spec:
+  schedule: "40 6 * * *"          # UTC; 01:40 US Eastern (winter)
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 1000          # the image's "user"; owns /app/data
+            fsGroup: 1000
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/instance: openrag
+                      app.kubernetes.io/component: langflow
+          containers:
+            - name: backup
+              image: langflowai/openrag-langflow:0.8.2   # keep in step with the chart
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "-c"]
+              args:
+                - |
+                  import glob, os, sqlite3, time
+                  src, dst = "/app/data/langflow.db", "/app/data/db-backups"
+                  os.makedirs(dst, exist_ok=True)
+                  out = f"{dst}/langflow-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}.db"
+                  s = sqlite3.connect(src); d = sqlite3.connect(out + ".tmp")
+                  s.backup(d); d.close(); s.close()
+                  c = sqlite3.connect(out + ".tmp")
+                  ok = c.execute("pragma integrity_check").fetchone()[0]; c.close()
+                  assert ok == "ok", ok
+                  os.replace(out + ".tmp", out)
+                  for old in sorted(glob.glob(dst + "/langflow-*.db"))[:-7]:
+                      os.remove(old)
+                  for f in sorted(glob.glob(dst + "/langflow-*.db")):
+                      print(f, os.path.getsize(f))
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 512Mi}
+              volumeMounts:
+                - {name: data, mountPath: /app/data}
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: openrag-openrag-langflow

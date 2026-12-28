@@ -1,0 +1,61 @@
+# Nightly online backup of Open WebUI's SQLite database (users, chats, settings).
+#
+# Uses SQLite's backup API, which gives a consistent copy while Open WebUI is
+# running (the database is in WAL mode, so a plain file copy can be torn).
+# Runs the app's own image on the same node as the app (the volume is
+# ReadWriteOnce) and writes to /app/backend/data/db-backups on the same volume,
+# which the nightly Longhorn backup (07:00 UTC) then copies to the NAS.
+# Keeps the 7 newest copies. Apply with kubectl; it is not part of the Helm chart.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: open-webui-db-backup
+  namespace: open-webui
+spec:
+  schedule: "35 6 * * *"          # UTC; 01:35 US Eastern (winter)
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels: {app: open-webui}
+          containers:
+            - name: backup
+              image: ghcr.io/open-webui/open-webui:v0.13.5-cuda   # keep in step with the Deployment
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "-c"]
+              args:
+                - |
+                  import glob, os, sqlite3, time
+                  src, dst = "/app/backend/data/webui.db", "/app/backend/data/db-backups"
+                  os.makedirs(dst, exist_ok=True)
+                  out = f"{dst}/webui-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}.db"
+                  s = sqlite3.connect(src); d = sqlite3.connect(out + ".tmp")
+                  s.backup(d); d.close(); s.close()
+                  c = sqlite3.connect(out + ".tmp")
+                  ok = c.execute("pragma integrity_check").fetchone()[0]; c.close()
+                  assert ok == "ok", ok
+                  os.replace(out + ".tmp", out)
+                  for old in sorted(glob.glob(dst + "/webui-*.db"))[:-7]:
+                      os.remove(old)
+                  for f in sorted(glob.glob(dst + "/webui-*.db")):
+                      print(f, os.path.getsize(f))
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 512Mi}
+              volumeMounts:
+                - {name: data, mountPath: /app/backend/data}
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: open-webui-longhorn-pvc

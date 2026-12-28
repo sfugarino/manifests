@@ -50,6 +50,7 @@ The chat models themselves are not set here. Their connections are stored in the
 | `deployment.yaml` | **In use.** The Deployment. |
 | `service.yaml` | **In use.** The LoadBalancer Service. |
 | `longhorn-pvc.yaml` | **In use.** The data volume. |
+| `db-backup.yaml` | **In use.** Nightly CronJob `open-webui-db-backup`: an online SQLite backup of `webui.db` (see [Things to know](#things-to-know)). Applied with `kubectl`. |
 | `namespace.yaml` | The namespace. |
 | `gotc-values.yaml`, `default-gotc-values.yaml` | Grafana Kubernetes-monitoring chart values (Alloy and OTLP receivers). Not used by Open WebUI and not installed. |
 | `values.yaml`, `gotl-values.yaml` | Empty. |
@@ -67,8 +68,12 @@ The chat models themselves are not set here. Their connections are stored in the
 
 - **One replica, and a long start.** A pod move takes minutes, because of the large image and the 180-second liveness
   delay. The Longhorn volume follows the pod to another node.
-- **No backups.** Longhorn has no backup target (see `../longhorn/README.md`), so the chats, uploads and vector
-  store are on the cluster's disks only.
+- **Backups (set up 2026-12-28).** The volume is in the nightly Longhorn backup to the NAS (`../longhorn/README.md`). The
+  database is also copied at 06:35 UTC by the CronJob in `db-backup.yaml`, using SQLite's backup API (consistent while the
+  app runs, and checked with `integrity_check`), into `/app/backend/data/db-backups/` on the same volume; the 7 newest are
+  kept. Run one now: `kubectl -n open-webui create job --from=cronjob/open-webui-db-backup owui-now`. To restore, stop Open WebUI
+  (`scale deploy/open-webui --replicas=0`), put the copy over `webui.db` (delete `webui.db-wal` and `webui.db-shm`), scale back
+  up. A restore of the copy wasn't tried. The CronJob's image tag must match the Deployment's.
 - The stored data and settings are under `/app/backend/data`; export chats from the UI if you want a copy.
 
 ## Checked (2026-12-23)

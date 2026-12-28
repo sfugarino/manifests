@@ -21,6 +21,7 @@ two small changes to it (below).
 | `Chart.yaml`, `templates/`, `values.yaml` | The chart and this cluster's values |
 | `secrets.example.yaml` | Template for `secrets.yaml` (git-ignored): the OpenSearch password, the Langflow superuser password and secret key, and the backend session secret |
 | `sso.yaml` | oauth2-proxy and the `openrag` LoadBalancer at `10.0.0.203`: Keycloak sign-in in front of the frontend. Not part of the chart |
+| `db-backup.yaml` | Nightly CronJob `langflow-db-backup`: an online SQLite backup of `langflow.db`, applied with `kubectl`, not part of the chart (see [Known gaps](#known-gaps)) |
 | `screen-shots/` | Two screenshots of setting up Langflow and an LLM provider in the app |
 | `nfs-provisioner.sh`, `nfs-unprovision.sh`, `nfs-values.yaml` | **Not used.** An NFS provisioner for `192.168.1.83`, which isn't on this network |
 
@@ -92,7 +93,10 @@ kubectl apply -f sso.yaml
 
 ## Known gaps
 
-- No backups: Longhorn has no backup target (`../longhorn/README.md`). The index lives in OpenSearch, the documents on a volume.
+- Backups (set up 2026-12-28): the volumes are in the nightly Longhorn backup to the NAS (`../longhorn/README.md`), and
+  `db-backup.yaml` copies Langflow's `langflow.db` at 06:40 UTC (SQLite backup API, integrity-checked) into
+  `/app/data/db-backups/` on its volume, keeping 7. The OpenSearch index isn't dumped: it's small and rebuilt from the documents.
+  A restore of the copy wasn't tried. Keep the CronJob's image tag in step with the chart.
 - No authentication on the backend, Langflow or Docling inside the cluster, and OpenRAG's own RBAC is off (the backend logs
   `RBAC enforcement is DISABLED`). Keycloak guards only the frontend address.
 - Everything is on one node (`turing-four`), and the images are not hosted in the private registry.

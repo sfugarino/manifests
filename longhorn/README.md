@@ -130,7 +130,10 @@ Things to know:
   label. This is a live label on the volume, so recreating the volume brings the backup back; repeat the command.
 - **Databases:** Longhorn backups of a running database are crash-consistent, not application-consistent. Keycloak's
   Postgres also gets a nightly `pg_dump` onto its own small volume (`keycloak/db-backup.yaml`), which this job then copies
-  to the NAS. Other databases (MSSQL, RabbitMQ, Redis, OpenSearch) have no dump.
+  to the NAS. Open WebUI and Langflow (SQLite) get a nightly online backup into a `db-backups/` folder on their own
+  volumes (`open-webui/db-backup.yaml`, `openrag/db-backup.yaml`). Not dumped, on purpose (checked 2026-12-28): MSSQL
+  (only system databases), Redis (no keys), RabbitMQ (no queues), OpenSearch (187 documents, rebuilt from the files).
+  Vault has no dump either; it stores on a file volume, so only the Longhorn backup covers it.
 - **The share's security:** guest access on the `longhorn` share was on when this was set up, so anyone on the LAN could
   read or delete the backups. Turn it off in the NAS admin page and use only the `longhorn` user.
 
