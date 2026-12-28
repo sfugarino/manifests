@@ -99,7 +99,7 @@ Backups go to a NAS on the LAN (`10.0.0.3`), set up on 2026-12-28.
 | Backup target | `cifs://10.0.0.3/longhorn` (SMB share `longhorn`; the `BackupTarget` named `default`) |
 | Credentials | Secret `nas-smb-longhorn` in `longhorn-system` (keys `CIFS_USERNAME`, `CIFS_PASSWORD`, user `longhorn`). Not in git. |
 | Schedule | `RecurringJob nightly-backup`: every day at 07:00 UTC (02:00 US Eastern), keep the last 7 per volume, one volume at a time |
-| Scope | Group `default`. Every volume carries the label `recurring-job-group.longhorn.io/default: enabled`, so new volumes are included. To skip one, remove that label. |
+| Scope | Group `default`. Every volume carries the label `recurring-job-group.longhorn.io/default: enabled`, so new volumes are included. To skip one, replace it with an unused group label (see below). |
 | Manifest | [`recurring-backup.yaml`](recurring-backup.yaml) |
 
 Set the target and credentials (live settings, not in `values.yaml`, so a reinstall loses them):
@@ -124,7 +124,10 @@ Things to know:
   into a new volume gave the same files (`cache.db`, `user.db`) as the live volume. The nightly job's first full run was
   not yet checked when this was written.
 - **Not off-site.** The NAS is on the same LAN, so fire, theft or a power surge can take both the cluster and the backups.
-- **Prometheus is 28 of the roughly 45 GB** and is only metrics history; exclude it with the label above if the traffic bothers you.
+- **Prometheus is not backed up.** Its volume (28 of the roughly 45 GB, only metrics history) was excluded on 2026-12-28:
+  `kubectl -n longhorn-system label volumes.longhorn.io <volume> recurring-job-group.longhorn.io/default- recurring-job-group.longhorn.io/no-backup=enabled`.
+  Removing the `default` label alone doesn't work, because Longhorn adds it back to any volume with no recurring-job
+  label. This is a live label on the volume, so recreating the volume brings the backup back; repeat the command.
 - **Databases:** Longhorn backups of a running database are crash-consistent, not application-consistent. A nightly
   dump of Keycloak's Postgres would be safer. Not set up.
 - **The share's security:** guest access on the `longhorn` share was on when this was set up, so anyone on the LAN could
