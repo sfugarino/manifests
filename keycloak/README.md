@@ -20,6 +20,7 @@ No password is stored in the repo.
 |---|---|
 | `keycloak.yaml` | The Keycloak Services (`keycloak` LoadBalancer, `keycloak-discovery` headless), the 2-replica StatefulSet, a PodDisruptionBudget, and the Postgres Deployment and Service |
 | `pg-pvc-lh.yaml` | Postgres data volume `pg-pvc-lh`: Longhorn, RWO, 30Gi |
+| `db-backup.yaml` | Nightly `pg_dump` CronJob `keycloak-db-dump` and its 2Gi volume `keycloak-dumps` (see [Backups](#backups)) |
 | `tls.yaml` | cert-manager Certificate `keycloak-tls` (from `homelab-ca`, valid for `10.0.0.236`) for the HTTPS port 8443 |
 | `create-credentials.sh` | Creates the `keycloak-credentials` Secret (`admin-password`, `db-password`) |
 | `keycloak-service.yaml` | **Older.** A plain LoadBalancer Service without the pinned address or the management port. `keycloak.yaml` defines the same Service, so don't apply this one. |
@@ -93,8 +94,20 @@ OIDC settings for any new client: issuer `http://10.0.0.236:8080/realms/homelab`
 `/.well-known/openid-configuration`. Use the same address for the browser and the pod, because the issuer in a token is whatever
 address was used to ask for it (the hostname is not strict).
 
-**Back this up.** Anything that signs in through Keycloak depends on it, and its Postgres volume has no Longhorn backup. A dump
-was taken on 2026-12-23 (`pg_dump` run inside the `postgres` pod, saved on the workstation). Take another after changing realms.
+## Backups
+
+Anything that signs in through Keycloak depends on it, so its database is dumped every night (set up 2026-12-28):
+
+- **The dump:** CronJob `keycloak-db-dump` (`db-backup.yaml`) runs `pg_dump -Fc` at 06:30 UTC (01:30 US Eastern), checks the file
+  with `pg_restore --list`, and keeps the 7 newest in `/dumps/keycloak-<date>.dump` on the Longhorn volume `keycloak-dumps` (2Gi).
+- **Off the cluster:** that volume is in the nightly Longhorn backup (07:00 UTC) to the NAS, so each dump is copied about
+  30 minutes after it is taken. See [`longhorn/README.md`](../longhorn/README.md#backups).
+- **Run one now:** `kubectl -n keycloak create job --from=cronjob/keycloak-db-dump keycloak-db-dump-now`, then delete the job.
+- **Restore** into a scratch database first to look at it, or into `keycloak` after stopping Keycloak:
+  `kubectl -n keycloak scale sts keycloak --replicas=0`, copy the dump into the `postgres` pod, then
+  `pg_restore -U keycloak -d keycloak --clean --if-exists <file>`, and scale Keycloak back to 2. A restore wasn't tried.
+- A dump is not a copy of the Postgres volume, and both live on the same cluster until the Longhorn backup has run.
+  Also take a dump by hand before changing realms.
 
 ## Gotchas
 - **A browser must trust `homelab-ca` for the RabbitMQ sign-in.** RabbitMQ's page fetches Keycloak's discovery document in the background from
@@ -108,8 +121,8 @@ was taken on 2026-12-23 (`pg_dump` run inside the `postgres` pod, saved on the w
 - **Rotating passwords** isn't just editing the Secret. Postgres and Keycloak only read the passwords on first
   start, so also change the database role's password and the admin user's password (see the note in
   `create-credentials.sh`).
-- **No backups.** The Longhorn backup target here has no URL and isn't available, and there are no recurring
-  backup jobs. Losing the volume loses all realms and users.
+- **Backups are only as good as the last run.** The dump and the Longhorn backup to the NAS both run nightly (see
+  [Backups](#backups)), but a restore of the dump has not been tried.
 
 ## Checked (2026-12-23)
 

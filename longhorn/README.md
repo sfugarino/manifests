@@ -128,8 +128,9 @@ Things to know:
   `kubectl -n longhorn-system label volumes.longhorn.io <volume> recurring-job-group.longhorn.io/default- recurring-job-group.longhorn.io/no-backup=enabled`.
   Removing the `default` label alone doesn't work, because Longhorn adds it back to any volume with no recurring-job
   label. This is a live label on the volume, so recreating the volume brings the backup back; repeat the command.
-- **Databases:** Longhorn backups of a running database are crash-consistent, not application-consistent. A nightly
-  dump of Keycloak's Postgres would be safer. Not set up.
+- **Databases:** Longhorn backups of a running database are crash-consistent, not application-consistent. Keycloak's
+  Postgres also gets a nightly `pg_dump` onto its own small volume (`keycloak/db-backup.yaml`), which this job then copies
+  to the NAS. Other databases (MSSQL, RabbitMQ, Redis, OpenSearch) have no dump.
 - **The share's security:** guest access on the `longhorn` share was on when this was set up, so anyone on the LAN could
   read or delete the backups. Turn it off in the NAS admin page and use only the `longhorn` user.
 

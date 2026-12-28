@@ -1,0 +1,70 @@
+# Nightly pg_dump of Keycloak's Postgres (realms, users, clients).
+#
+# The dumps go to a small Longhorn volume, keycloak-dumps. That volume is in
+# the "default" recurring-job group, so the nightly Longhorn backup
+# (longhorn/recurring-backup.yaml, 07:00 UTC) copies it to the NAS. The dump
+# runs at 06:30 UTC so each night's dump is in that night's backup.
+#
+# Format: pg_dump custom format (-Fc). Restore with pg_restore, see README.md.
+# Keeps the 7 newest dumps. Each dump is checked with pg_restore --list before
+# it replaces the temporary file.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: keycloak-dumps
+  namespace: keycloak
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: keycloak-db-dump
+  namespace: keycloak
+spec:
+  schedule: "30 6 * * *"          # UTC; 01:30 US Eastern (winter)
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 999          # the postgres user in the image
+            fsGroup: 999
+          containers:
+            - name: dump
+              image: mirror.gcr.io/postgres:17   # same image as the postgres Deployment
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  out=/dumps/keycloak-$(date -u +%Y%m%d-%H%M%S).dump
+                  pg_dump -h postgres -U keycloak -d keycloak -Fc -f "$out.tmp"
+                  pg_restore --list "$out.tmp" > /dev/null
+                  mv "$out.tmp" "$out"
+                  ls -1t /dumps/keycloak-*.dump | tail -n +8 | xargs -r rm -f
+                  ls -l /dumps
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: keycloak-credentials
+                      key: db-password
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              volumeMounts:
+                - {name: dumps, mountPath: /dumps}
+          volumes:
+            - name: dumps
+              persistentVolumeClaim:
+                claimName: keycloak-dumps
