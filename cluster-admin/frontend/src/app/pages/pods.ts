@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, AgePipe, BytesPipe, Confirm, CpuPipe, Pod, PodDetail, Toasts, errMsg, livePoll, statusClass } from '../core';
 import { Chip, Icon, PageHead, StateBox } from '../ui';
@@ -21,6 +21,11 @@ type SortKey = 'name' | 'namespace' | 'status' | 'restarts' | 'age' | 'node' | '
         <button [class.on]="!problems()" (click)="problems.set(false)">All</button>
         <button [class.on]="problems()" (click)="problems.set(true)">Problems only</button>
       </div>
+      <div class="seg"><button [class.on]="restarted()" (click)="restarted.set(!restarted())">Restarted</button></div>
+      <select [ngModel]="node()" (ngModelChange)="node.set($event)" aria-label="Node">
+        <option value="">All nodes</option>
+        @for (n of nodes(); track n) { <option [value]="n">{{ n }}</option> }
+      </select>
     </div>
     <state-box [error]="p.error()" [loading]="p.loading() && !p.data()" />
     @if (p.data()) {
@@ -106,6 +111,11 @@ type SortKey = 'name' | 'namespace' | 'status' | 'restarts' | 'age' | 'node' | '
 export class Pods {
   private api = inject(Api); private confirm = inject(Confirm); private toast = inject(Toasts); private destroy = inject(DestroyRef);
   q = input<string>();
+  /** `namespace/name`: open this pod's details once the list has loaded (used by the global search). */
+  show = input<string>();
+  private shown = '';
+  protected restarted = signal(false); protected node = signal('');
+  protected nodes = computed(() => [...new Set((this.p.data()?.items ?? []).map((x) => x.node).filter(Boolean))].sort());
   protected ns = signal(''); protected text = signal(''); protected problems = signal(false);
   protected sort = signal<SortKey>('namespace'); protected asc = signal(true);
   protected namespaces = signal<string[]>([]);
@@ -118,6 +128,8 @@ export class Pods {
     const t = this.text().toLowerCase(); const k = this.sort(); const dir = this.asc() ? 1 : -1;
     return (this.p.data()?.items ?? [])
       .filter((x) => !this.problems() || statusClass(x.status) !== 'ok')
+      .filter((x) => !this.restarted() || x.restarts > 0)
+      .filter((x) => !this.node() || x.node === this.node())
       .filter((x) => !t || `${x.name} ${x.namespace} ${x.node} ${x.owner} ${x.status}`.toLowerCase().includes(t))
       .sort((a, b) => {
         const av = a[k] ?? -1; const bv = b[k] ?? -1;
@@ -133,6 +145,12 @@ export class Pods {
   constructor() {
     this.api.namespaces().subscribe({ next: (n) => this.namespaces.set(n), error: () => undefined });
     effect(() => { const q = this.q(); if (q) this.text.set(q); });
+    effect(() => {
+      const want = this.show(); const items = this.p.data()?.items;
+      if (!want || !items || want === this.shown) return;
+      const [ns, name] = want.split('/'); const hit = items.find((x) => x.namespace === ns && x.name === name);
+      if (hit) { this.shown = want; untracked(() => this.open(hit)); }
+    });
     this.destroy.onDestroy(() => this.stopFollow());
   }
   sortBy(k: SortKey) { if (this.sort() === k) this.asc.update((v) => !v); else { this.sort.set(k); this.asc.set(k === 'name' || k === 'namespace' || k === 'node' || k === 'status'); } }

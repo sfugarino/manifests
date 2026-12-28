@@ -40,6 +40,9 @@ export interface Workload {
 }
 export interface EventInfo { type: string; reason: string; message: string; count: number; namespace: string; object: string; age: number }
 export interface ServiceInfo { namespace: string; name: string; type: string; clusterIP: string; external: string; ports: string; policy: string; urls: { host: string; url: string }[] }
+export interface PortHealth { port: number; up: boolean; ms: number; error?: string }
+export interface ServiceHealth { state: 'up' | 'partial' | 'down' | 'restricted'; ports: PortHealth[]; cert: { expires: string; days: number } | null }
+export interface SearchHit { kind: string; title: string; sub: string; path: string; q: string; show?: string }
 export interface Storage {
   claims: { namespace: string; name: string; status: string; capacity: string; storageClass: string; volume: string; modes: string; age: number }[];
   volumes: { total: number; byPhase: Record<string, number> };
@@ -63,6 +66,8 @@ export class Api {
   workloads = () => this.http.get<Workload[]>('/api/workloads');
   events = (warningsOnly: boolean) => this.http.get<EventInfo[]>('/api/events', { params: warningsOnly ? { type: 'Warning' } : {} });
   services = () => this.http.get<ServiceInfo[]>('/api/services');
+  serviceHealth = () => this.http.get<Record<string, ServiceHealth>>('/api/services/health');
+  search = (q: string) => this.http.get<SearchHit[]>('/api/search', { params: { q } });
   storage = () => this.http.get<Storage>('/api/storage');
   audit = () => this.http.get<AuditEntry[]>('/api/audit');
   action = (body: Record<string, unknown>) => this.http.post<{ ok: boolean }>('/api/actions', body);

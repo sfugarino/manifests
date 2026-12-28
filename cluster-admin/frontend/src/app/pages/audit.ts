@@ -6,7 +6,7 @@ import { Chip, PageHead, StateBox } from '../ui';
   selector: 'page-audit',
   imports: [Chip, PageHead, StateBox],
   template: `
-    <page-head title="Audit log" sub="Changes and kubectl commands made through this console since the pod started (last 300). Also written to the pod log." />
+    <page-head title="Audit log" sub="Changes and kubectl commands made through this console (last 300, kept across restarts). Also written to the pod log." />
     <state-box [error]="p.error()" [loading]="p.loading() && !p.data()" />
     @if (p.data(); as rows) {
       <div class="tablewrap">

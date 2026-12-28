@@ -2,10 +2,11 @@ import { Component, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Api, Confirm, Me, Refresh, Toasts } from './core';
 import { Icon } from './ui';
+import { GlobalSearch } from './search';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, GlobalSearch],
   template: `
     <aside class="side">
       <div class="brand"><span class="logo"><ic n="helm" [size]="20" /></span><span>Cluster Admin<small>k3s · Turing Pi</small></span></div>
@@ -26,6 +27,8 @@ import { Icon } from './ui';
     </aside>
     <section class="main">
       <header class="top">
+        <global-search />
+        <span class="grow"></span>
         <span class="muted small">Auto-refresh</span>
         <select (change)="refresh.set(+$any($event.target).value)" aria-label="Auto refresh interval">
           @for (o of refresh.options; track o) { <option [value]="o" [selected]="o === refresh.seconds()">{{ o ? 'every ' + o + 's' : 'off' }}</option> }

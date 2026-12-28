@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, AgePipe, livePoll } from '../core';
 import { Chip, Icon, PageHead, StateBox } from '../ui';
@@ -34,6 +34,8 @@ import { Chip, Icon, PageHead, StateBox } from '../ui';
 })
 export class Events {
   private api = inject(Api);
+  q = input<string>();
+  constructor() { effect(() => { const q = this.q(); if (q) this.text.set(q); }); }
   protected warn = signal(true); protected text = signal('');
   protected p = livePoll(() => this.api.events(this.warn()));
   protected rows = computed(() => { const t = this.text().toLowerCase(); return (this.p.data() ?? []).filter((e) => !t || `${e.object} ${e.reason} ${e.message} ${e.namespace}`.toLowerCase().includes(t)); });

@@ -11,6 +11,7 @@ Keycloak (the same oauth2-proxy pattern as the other apps), and every change is 
 - [Features](#features)
 - [Screenshots](#screenshots)
 - [How it works](#how-it-works)
+- [Search and filters](#search-and-filters)
 - [The kubectl prompt](#the-kubectl-prompt)
 - [API and Swagger UI](#api-and-swagger-ui)
 - [Permissions and safety](#permissions-and-safety)
@@ -26,14 +27,20 @@ Keycloak (the same oauth2-proxy pattern as the other apps), and every change is 
 | Page | What it shows | Actions |
 |---|---|---|
 | **Overview** | Health banner (healthy, degraded or critical) and the list of open issues; nodes ready; pods healthy; warning events in the last hour; cluster CPU and memory gauges; pods by status; pods with the most restarts; a card per node | Links through to the other pages |
-| **Nodes** | Ready state, pressure conditions, role, architecture, GPU badge, CPU and memory against allocatable, pod count, kubelet version, taints | Cordon and uncordon |
-| **Pods** | Search by name, node, owner or status; namespace filter; "problems only"; sortable columns; per-pod CPU and memory. Click a pod for its containers, last termination reason, resources and events | Log viewer (choose container, 100 to 2000 lines, previous container, live follow, copy), delete pod |
+| **Nodes** | Filter box and "not ready or cordoned"; ready state, pressure conditions, role, architecture, GPU badge, CPU and memory against allocatable, pod count, kubelet version, taints | Cordon and uncordon |
+| **Pods** | Search by name, node, owner or status; namespace and node filters; "problems only" and "restarted"; sortable columns; per-pod CPU and memory. Click a pod for its containers, last termination reason, resources and events | Log viewer (choose container, 100 to 2000 lines, previous container, live follow, copy), delete pod |
 | **Workloads** | Deployments, StatefulSets, DaemonSets and CronJobs with ready and desired counts and images; "not ready only" filter | Rolling restart, scale up or down, run a CronJob now, suspend or resume a CronJob |
 | **Events** | Warnings or all events (latest 300), searchable | |
-| **Network** | LoadBalancer and NodePort services sorted by external address, a quick map of the MetalLB addresses in use | |
-| **Storage** | PersistentVolumeClaims with status, size, class and volume; volume phases; storage classes | |
+| **Network** | LoadBalancer and NodePort services sorted by external address, linked to the service, with a reachability check per service and certificate expiry for HTTPS ports; filter box and "down or expiring" | |
+| **Storage** | PersistentVolumeClaims with status, size, class and volume, with a filter box and "not bound only"; volume phases; storage classes | |
 | **kubectl** | A command prompt that runs kubectl in the cluster, with history, Tab completion, one-click snippets, a stdin box and session export | |
 | **Audit log** | Who ran which action or command, when, and whether it worked | |
+
+### Search and filters
+
+The box at the top of every page searches pods, workloads, services, nodes and volume claims across the whole cluster by name,
+namespace or address. Press `/` (or `Ctrl+K`) to focus it, `↑` `↓` to choose and `Enter` to go. A pod result opens its detail panel.
+Every list page also has its own filter box. A search result opens its page already filtered (for example `/pods?q=grafana`), and you can bookmark or share such a link. Typing in a page's own filter box does not change the address.
 
 Every page refreshes itself. The selector at the top right sets the interval (off, 5, 10, 30 or 60 seconds), and **Refresh**
 fetches immediately. The light or dark theme follows the browser's setting.
@@ -61,7 +68,7 @@ Capacity and scheduling state for every node, with usage bars, taints and a cord
 
 ### Pods
 
-Filter, sort and search every pod in the cluster. Click a row for details.
+Filter by text, namespace, node, problems or restarts, and sort any column. Click a row for details.
 
 ![Pods](SCREENSHOTS/pods.png)
 
@@ -81,7 +88,8 @@ Restart a rollout, scale replicas up or down, or run a CronJob on demand. Every 
 ### Network
 
 Every LoadBalancer and NodePort Service, sorted by external address. Addresses are links to the service, using the gateway
-hostname where the service sits behind one. They are masked as `10.0.0.xxx` here.
+hostname where the service sits behind one. **Status** is a TCP connect from the console to each port, and **Certificate** is the days left on
+HTTPS ports (amber under 14, red under 3). *Policy-restricted* means a NetworkPolicy keeps the console out, so the check can't tell. Addresses are masked as `10.0.0.xxx` here.
 
 ![Network](SCREENSHOTS/network.png)
 
@@ -193,12 +201,13 @@ Other protections:
 
 | Path | Purpose |
 |---|---|
-| `frontend/` | The Angular app. `src/app/pages/` has one file per page; `core.ts` holds the API client, refresh logic and pipes; `ui.ts` has the shared icon, chip, gauge and header components; `styles.css` is the design system |
-| `server/` | The Node API. `server.js` (routes, health logic, audit log, static files), `openapi.js` (API description for Swagger UI), `k8s.js` (Kubernetes REST client), `kubectl.js` (command runner and guards) |
+| `frontend/` | The Angular app. `src/app/pages/` has one file per page; `core.ts` holds the API client, refresh logic and pipes; `ui.ts` has the shared icon, chip, gauge and header components; `search.ts` is the header search box; `styles.css` is the design system |
+| `server/` | The Node API. `server.js` (routes, health logic, audit log, static files), `health.js` (service reachability and certificate checks), `openapi.js` (API description for Swagger UI), `k8s.js` (Kubernetes REST client), `kubectl.js` (command runner and guards) |
 | `Dockerfile` | Multi-stage build: Angular build, then a small Node image with kubectl added (checksum verified) |
 | `build.sh` | Builds the arm64 image and pushes it to the in-cluster registry through a temporary port-forward |
 | `cluster-admin.yaml` | Namespace, ServiceAccount, RBAC, Deployment, Service and NetworkPolicy |
 | `sso.yaml` | The Keycloak oauth2-proxy, its allowed-emails ConfigMap and the LoadBalancer at `<console-ip>` |
+| `ARCHITECTURE.md` | Request path, caching, health checks, search, permissions and release flow |
 | `SCREENSHOTS/` | Images used in this README |
 
 ## Deploy

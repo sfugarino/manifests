@@ -1,19 +1,25 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Api, AgePipe, BytesPipe, Confirm, CpuPipe, NodeInfo, Toasts, errMsg, livePoll, pct } from '../core';
 import { Chip, Icon, MeterBar, PageHead, StateBox } from '../ui';
 
 @Component({
   selector: 'page-nodes',
-  imports: [AgePipe, BytesPipe, CpuPipe, Chip, Icon, MeterBar, PageHead, StateBox],
+  imports: [FormsModule, AgePipe, BytesPipe, CpuPipe, Chip, Icon, MeterBar, PageHead, StateBox],
   template: `
     <page-head title="Nodes" sub="Capacity, usage and scheduling state" />
+    <div class="toolbar">
+      <label class="search"><ic n="search" [size]="15" />
+        <input type="search" placeholder="Filter by name, role, arch…" [ngModel]="text()" (ngModelChange)="text.set($event)" aria-label="Filter nodes" /></label>
+      <div class="seg"><button [class.on]="problems()" (click)="problems.set(!problems())">Not ready or cordoned</button></div>
+    </div>
     <state-box [error]="p.error()" [loading]="p.loading() && !p.data()" />
     @if (p.data(); as r) {
       <div class="tablewrap">
         <table>
           <thead><tr><th>Node</th><th>Status</th><th>Role</th><th>Arch</th><th style="min-width:150px">CPU</th><th style="min-width:150px">Memory</th><th class="num">Pods</th><th>Kubelet</th><th>Age</th><th></th></tr></thead>
           <tbody>
-            @for (n of r.items; track n.name) {
+            @for (n of rows(); track n.name) {
               <tr>
                 <td><div class="strong">{{ n.name }}</div><div class="muted small mono">{{ n.ip }}</div></td>
                 <td>
@@ -49,6 +55,14 @@ export class Nodes {
   private api = inject(Api); private confirm = inject(Confirm); private toast = inject(Toasts);
   protected p = livePoll(() => this.api.nodes());
   protected pct = pct;
+  q = input<string>();
+  protected text = signal(''); protected problems = signal(false);
+  constructor() { effect(() => { const q = this.q(); if (q) this.text.set(q); }); }
+  protected rows = computed(() => {
+    const t = this.text().toLowerCase();
+    return (this.p.data()?.items ?? []).filter((n) => (!this.problems() || !n.ready || n.unschedulable || n.pressure.length)
+      && (!t || `${n.name} ${n.ip} ${n.roles.join(' ')} ${n.arch} ${n.gpu ? 'gpu' : ''}`.toLowerCase().includes(t)));
+  });
   async cordon(n: NodeInfo) {
     const on = !n.unschedulable;
     if (!(await this.confirm.ask(`${on ? 'Cordon' : 'Uncordon'} ${n.name}?`, on ? 'New pods will not be scheduled on this node. Running pods are not moved.' : 'The node will accept new pods again.'))) return;

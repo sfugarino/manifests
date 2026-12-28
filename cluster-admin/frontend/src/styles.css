@@ -120,3 +120,12 @@ pre.out.errtxt { color: #ff9a95; background: #190d0e; }
 .toast { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--ok); padding: 10px 16px; border-radius: 8px; max-width: 440px; box-shadow: var(--shadow); } .toast.err { border-left-color: var(--bad); }
 .kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 14px; margin: 0; } .kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-word; }
 .sectionhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+
+/* global search */
+.top .grow { flex: 1; }
+.gsearch { position: relative; } .gsearch .search input { min-width: 300px; }
+.gresults { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; margin: 0; padding: 4px; list-style: none; min-width: 420px; max-height: 420px; overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+.gresults li { display: flex; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+.gresults li.on { background: color-mix(in srgb, var(--accent) 16%, transparent); } .gresults li.none { cursor: default; }
+.gresults .tag { min-width: 76px; text-align: center; }

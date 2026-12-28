@@ -42,8 +42,11 @@ export const spec = {
     '/api/events': list('Events', 'Read', 'The latest 300 events, newest first.', arrOf('Event'),
       [{ name: 'type', in: 'query', schema: { type: 'string', enum: ['Warning'] }, description: 'Only warnings' }]),
     '/api/services': list('LoadBalancer and NodePort services', 'Read', 'Sorted by external address. `urls` lists a browser link per external address when the service has a web port.', { type: 'array', items: { type: 'object' } }),
+    '/api/services/health': list('Service health', 'Read', 'Per `namespace/name`: `state` (`up`, `partial`, `down` or `restricted`, meaning the probe failed, the service has ready backends and a NetworkPolicy shields them from this console; a service with no ready backends is `down`), each TCP port with its connect time, and the soonest certificate expiry (`cert.days`) for ports 443 and 8443. Probed from the pod on the external address, cached for 30 seconds.', { type: 'object' }),
+    '/api/search': list('Search', 'Read', 'Pods, workloads, services, nodes and volume claims whose name, namespace or address contains `q` (at least 2 characters). Up to 30 results; `path` and `q` say which page shows the item.', { type: 'array', items: { type: 'object' } },
+      [{ name: 'q', in: 'query', required: true, schema: { type: 'string', minLength: 2 }, description: 'Text to look for' }]),
     '/api/storage': list('Storage', 'Read', 'PersistentVolumeClaims, volume phases and storage classes.', { type: 'object' }),
-    '/api/audit': list('Audit log', 'Audit', 'Up to 300 most recent actions and kubectl commands, newest first. Kept in memory: it is cleared when the pod restarts (every entry is also written to the pod log).', arrOf('AuditEntry')),
+    '/api/audit': list('Audit log', 'Audit', 'Up to 300 most recent actions and kubectl commands, newest first. Stored on a volume (`AUDIT_FILE`), so it survives restarts; every entry is also written to the pod log.', arrOf('AuditEntry')),
     '/api/actions': { post: { summary: 'Run an action', tags: ['Write'],
       description: 'One of: `restart` (Deployment, StatefulSet or DaemonSet), `scale` (Deployment or StatefulSet, 0 to 50), `delete-pod`, `cordon` (a node), `suspend-cron`, `run-cron`.',
       requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/Action' }, examples: {

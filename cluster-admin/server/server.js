@@ -1,5 +1,6 @@
 import express from 'express';
 import fs from 'node:fs';
+import { checkServices } from './health.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { k8s, cached, optional, clearCache, parseCpu, parseMem, K8sError } from './k8s.js';
@@ -283,8 +284,7 @@ function serviceUrls(s, gwHost) {
     .map((h) => ({ host: h, url: `${scheme}://${gwHost || h}${dflt ? '' : `:${port}`}` }));
 }
 
-app.get('/api/services', wrap(async (_req, res) => {
-  const svcs = await cached('/api/v1/services');
+async function gatewayHosts() {
   const gw = {};
   try {
     for (const g of (await cached('/apis/gateway.networking.k8s.io/v1/gateways')).items) {
@@ -292,13 +292,67 @@ app.get('/api/services', wrap(async (_req, res) => {
       if (h) gw[`${g.metadata.namespace}/${g.metadata.name}`] = h;
     }
   } catch { /* gateways unreadable: fall back to plain IP links */ }
+  return gw;
+}
+const gatewayOf = (gw, s) => gw[`${s.metadata.namespace}/${s.spec.selector?.['gateway.networking.k8s.io/gateway-name']}`];
+
+app.get('/api/services', wrap(async (_req, res) => {
+  const svcs = await cached('/api/v1/services');
+  const gw = await gatewayHosts();
   res.json(svcs.items.filter((s) => s.spec.type !== 'ClusterIP').map((s) => ({
     namespace: s.metadata.namespace, name: s.metadata.name, type: s.spec.type, clusterIP: s.spec.clusterIP,
     external: (s.status.loadBalancer?.ingress || []).map((i) => i.ip || i.hostname).join(', '),
     ports: (s.spec.ports || []).map((p) => `${p.port}${p.nodePort ? `:${p.nodePort}` : ''}/${p.protocol}`).join(', '),
     policy: s.spec.externalTrafficPolicy || '',
-    urls: serviceUrls(s, gw[`${s.metadata.namespace}/${s.spec.selector?.['gateway.networking.k8s.io/gateway-name']}`]),
+    urls: serviceUrls(s, gatewayOf(gw, s)),
   })).sort((a, b) => a.external.localeCompare(b.external, undefined, { numeric: true })));
+}));
+
+// Reachability + certificate expiry per LoadBalancer/NodePort service; probes are cached for 30 s so refreshes stay cheap.
+let healthCache = { at: 0, data: null, running: null };
+app.get('/api/services/health', wrap(async (_req, res) => {
+  if (!healthCache.data || Date.now() - healthCache.at > 30000) {
+    healthCache.running ||= (async () => {
+      const [svcs, gw, pols, slices] = await Promise.all([
+        cached('/api/v1/services'), gatewayHosts(),
+        cached('/apis/networking.k8s.io/v1/networkpolicies', 30000).then((r) => r.items).catch(() => []),
+        cached('/apis/discovery.k8s.io/v1/endpointslices').then((r) => r.items).catch(() => null),
+      ]);
+      // Services with at least one ready endpoint. A Service with none is down, whatever the policies say.
+      const ready = new Set((slices || []).filter((x) => (x.endpoints || []).some((e) => e.conditions?.ready !== false))
+        .map((x) => `${x.metadata.namespace}/${x.metadata.labels?.['kubernetes.io/service-name']}`));
+      const list = svcs.items.filter((s) => s.spec.type !== 'ClusterIP');
+      // True when the service has backends and an ingress NetworkPolicy in its namespace selects them.
+      const shielded = (s) => (!slices || ready.has(`${s.metadata.namespace}/${s.metadata.name}`)) && pols.some((p) => p.metadata.namespace === s.metadata.namespace && (p.spec.policyTypes || ['Ingress']).includes('Ingress')
+        && Object.entries(p.spec.podSelector?.matchLabels || {}).every(([k, v]) => s.spec.selector?.[k] === v));
+      healthCache.data = await checkServices(list, (s) => gatewayOf(gw, s), shielded);
+      healthCache.at = Date.now();
+    })().finally(() => { healthCache.running = null; });
+    await healthCache.running;
+  } else if (healthCache.running) await healthCache.running;
+  res.json(healthCache.data);
+}));
+
+// Global search across pods, workloads, services, nodes and claims. `path` + `q` tell the UI where to go.
+app.get('/api/search', wrap(async (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  if (q.length < 2) return res.json([]);
+  const [pods, deps, sts, dss, svcs, nodes, pvcs] = await Promise.all([
+    cached('/api/v1/pods'), cached('/apis/apps/v1/deployments'), cached('/apis/apps/v1/statefulsets'), cached('/apis/apps/v1/daemonsets'),
+    cached('/api/v1/services'), cached('/api/v1/nodes'), cached('/api/v1/persistentvolumeclaims'),
+  ]);
+  const hit = (...parts) => parts.join(' ').toLowerCase().includes(q);
+  const out = [];
+  const add = (kind, items, mk) => { for (const x of items.filter((i) => i.hit).slice(0, 8)) out.push({ kind, ...mk(x) }); };
+  const m = (o) => o.metadata;
+  add('Node', nodes.items.map((n) => ({ n, hit: hit(m(n).name, n.status.addresses?.map((a) => a.address).join(' ')) })), ({ n }) => ({ title: m(n).name, sub: 'node', path: '/nodes', q: m(n).name }));
+  add('Pod', pods.items.map((p) => ({ p, hit: hit(m(p).name, m(p).namespace) })), ({ p }) => ({ title: m(p).name, sub: `${m(p).namespace} · ${p.status.phase}`, path: '/pods', q: m(p).name, show: `${m(p).namespace}/${m(p).name}` }));
+  const wl = [['Deployment', deps], ['StatefulSet', sts], ['DaemonSet', dss]].flatMap(([k, l]) => l.items.map((w) => ({ w, k, hit: hit(m(w).name, m(w).namespace) })));
+  add('Workload', wl, ({ w, k }) => ({ title: m(w).name, sub: `${m(w).namespace} · ${k}`, path: '/workloads', q: m(w).name }));
+  add('Service', svcs.items.filter((s) => s.spec.type !== 'ClusterIP').map((s) => ({ s, hit: hit(m(s).name, m(s).namespace, (s.status.loadBalancer?.ingress || []).map((i) => i.ip || i.hostname).join(' ')) })),
+    ({ s }) => ({ title: m(s).name, sub: `${m(s).namespace} · ${s.spec.type}`, path: '/network', q: m(s).name }));
+  add('Volume claim', pvcs.items.map((c) => ({ c, hit: hit(m(c).name, m(c).namespace) })), ({ c }) => ({ title: m(c).name, sub: `${m(c).namespace} · ${c.status.phase}`, path: '/storage', q: m(c).name }));
+  res.json(out.slice(0, 30));
 }));
 
 app.get('/api/storage', wrap(async (_req, res) => {

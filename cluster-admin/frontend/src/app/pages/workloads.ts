@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, AgePipe, Confirm, Toasts, Workload, errMsg, livePoll } from '../core';
 import { Chip, Icon, PageHead, StateBox } from '../ui';
@@ -54,6 +54,8 @@ export class Workloads {
   private api = inject(Api); private confirm = inject(Confirm); private toast = inject(Toasts);
   protected p = livePoll(() => this.api.workloads());
   protected kinds = ['', 'Deployment', 'StatefulSet', 'DaemonSet', 'CronJob'];
+  q = input<string>();
+  constructor() { effect(() => { const q = this.q(); if (q) this.text.set(q); }); }
   protected text = signal(''); protected kind = signal(''); protected unhealthy = signal(false);
   protected rows = computed(() => {
     const t = this.text().toLowerCase();
