@@ -98,9 +98,9 @@ address was used to ask for it (the hostname is not strict).
 
 Anything that signs in through Keycloak depends on it, so its database is dumped every night (set up 2026-12-28):
 
-- **The dump:** CronJob `keycloak-db-dump` (`db-backup.yaml`) runs `pg_dump -Fc` at 06:30 UTC (01:30 US Eastern), checks the file
+- **The dump:** CronJob `keycloak-db-dump` (`db-backup.yaml`) runs `pg_dump -Fc` at 06:30 cluster-local time (US Eastern), checks the file
   with `pg_restore --list`, and keeps the 7 newest in `/dumps/keycloak-<date>.dump` on the Longhorn volume `keycloak-dumps` (2Gi).
-- **Off the cluster:** that volume is in the nightly Longhorn backup (07:00 UTC) to the NAS, so each dump is copied about
+- **Off the cluster:** that volume is in the nightly Longhorn backup (07:00 local) to the NAS, so each dump is copied about
   30 minutes after it is taken. See [`longhorn/README.md`](../longhorn/README.md#backups).
 - **Run one now:** `kubectl -n keycloak create job --from=cronjob/keycloak-db-dump keycloak-db-dump-now`, then delete the job.
 - **Restore** into a scratch database first to look at it, or into `keycloak` after stopping Keycloak:

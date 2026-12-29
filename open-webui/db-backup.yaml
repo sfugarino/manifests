@@ -4,7 +4,7 @@
 # running (the database is in WAL mode, so a plain file copy can be torn).
 # Runs the app's own image on the same node as the app (the volume is
 # ReadWriteOnce) and writes to /app/backend/data/db-backups on the same volume,
-# which the nightly Longhorn backup (07:00 UTC) then copies to the NAS.
+# which the nightly Longhorn backup (07:00 local) then copies to the NAS.
 # Keeps the 7 newest copies. Apply with kubectl; it is not part of the Helm chart.
 apiVersion: batch/v1
 kind: CronJob
@@ -12,7 +12,7 @@ metadata:
   name: open-webui-db-backup
   namespace: open-webui
 spec:
-  schedule: "35 6 * * *"          # UTC; 01:35 US Eastern (winter)
+  schedule: "35 6 * * *"          # cluster-local time (US Eastern), not UTC
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

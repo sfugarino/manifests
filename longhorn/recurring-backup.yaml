@@ -9,7 +9,7 @@
 #     recurring-job-group.longhorn.io/default- recurring-job-group.longhorn.io/no-backup=enabled
 # Prometheus's volume is excluded this way (live label, not in git).
 #
-# cron is evaluated in UTC: 07:00 UTC is 02:00 US Eastern (winter).
+# cron runs in the cluster's local time (US Eastern), not UTC: this is 07:00 Eastern.
 # retain: 7 keeps the seven newest backups of each volume.
 # concurrency: 1 runs one volume at a time to spare the Jetson/Radxa disks.
 apiVersion: longhorn.io/v1beta2

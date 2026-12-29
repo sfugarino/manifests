@@ -3,7 +3,7 @@
 # Uses SQLite's backup API for a consistent copy while Langflow is running
 # (WAL mode). Runs Langflow's own image on the same node as Langflow (its
 # volume is ReadWriteOnce) and writes to /app/data/db-backups on the same
-# volume, which the nightly Longhorn backup (07:00 UTC) copies to the NAS.
+# volume, which the nightly Longhorn backup (07:00 local) copies to the NAS.
 # Keeps the 7 newest copies. Apply with kubectl; the Helm chart doesn't own it.
 apiVersion: batch/v1
 kind: CronJob
@@ -11,7 +11,7 @@ metadata:
   name: langflow-db-backup
   namespace: openrag
 spec:
-  schedule: "40 6 * * *"          # UTC; 01:40 US Eastern (winter)
+  schedule: "40 6 * * *"          # cluster-local time (US Eastern), not UTC
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

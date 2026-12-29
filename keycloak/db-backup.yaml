@@ -2,8 +2,8 @@
 #
 # The dumps go to a small Longhorn volume, keycloak-dumps. That volume is in
 # the "default" recurring-job group, so the nightly Longhorn backup
-# (longhorn/recurring-backup.yaml, 07:00 UTC) copies it to the NAS. The dump
-# runs at 06:30 UTC so each night's dump is in that night's backup.
+# (longhorn/recurring-backup.yaml, 07:00 local) copies it to the NAS. The dump
+# runs at 06:30 local (US Eastern, the cluster's time zone) so each night's dump is in that night's backup.
 #
 # Format: pg_dump custom format (-Fc). Restore with pg_restore, see README.md.
 # Keeps the 7 newest dumps. Each dump is checked with pg_restore --list before
@@ -26,7 +26,7 @@ metadata:
   name: keycloak-db-dump
   namespace: keycloak
 spec:
-  schedule: "30 6 * * *"          # UTC; 01:30 US Eastern (winter)
+  schedule: "30 6 * * *"          # cluster-local time (US Eastern), not UTC
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

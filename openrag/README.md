@@ -94,7 +94,7 @@ kubectl apply -f sso.yaml
 ## Known gaps
 
 - Backups (set up 2026-12-28): the volumes are in the nightly Longhorn backup to the NAS (`../longhorn/README.md`), and
-  `db-backup.yaml` copies Langflow's `langflow.db` at 06:40 UTC (SQLite backup API, integrity-checked) into
+  `db-backup.yaml` copies Langflow's `langflow.db` at 06:40 cluster-local time (US Eastern) (SQLite backup API, integrity-checked) into
   `/app/data/db-backups/` on its volume, keeping 7. The OpenSearch index isn't dumped: it's small and rebuilt from the documents.
   A restore of the copy wasn't tried. Keep the CronJob's image tag in step with the chart.
 - No authentication on the backend, Langflow or Docling inside the cluster, and OpenRAG's own RBAC is off (the backend logs

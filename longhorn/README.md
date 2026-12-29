@@ -29,7 +29,7 @@ rebuilt after a kernel upgrade. Apps that were put on `local-path` because of th
 |---|---|
 | `values.yaml` | Helm values matching the live cluster: driver-deployer pin, `nodeDownPodDeletionPolicy`, data locality `best-effort` |
 | `ui-lan.yaml` | LAN access to the UI: a LoadBalancer Service `longhorn-ui-lan` at `10.0.0.240` (`externalTrafficPolicy: Local`) and a NetworkPolicy that allows only the workstation `10.0.0.226`. Applied with `kubectl`, not Helm. |
-| `recurring-backup.yaml` | The nightly backup job (`RecurringJob nightly-backup`, 02:00 local, keeps 7), applied with `kubectl` |
+| `recurring-backup.yaml` | The nightly backup job (`RecurringJob nightly-backup`, 07:00 local, keeps 7), applied with `kubectl` |
 | `default-values.yaml` | The chart's default values, for reference |
 | `longhorn-values.yaml` | An older full copy of the chart values, with mixed image tags (`v1.4.0`, `v1.11.0`). Not what is installed. |
 | `restricted_sc.yaml` | A `restricted-sc` StorageClass (3 replicas, node selector `storage`). **Not applied**; it doesn't exist in the cluster. |
@@ -98,7 +98,7 @@ Backups go to a NAS on the LAN (`10.0.0.3`), set up on 2026-12-28.
 |---|---|
 | Backup target | `cifs://10.0.0.3/longhorn` (SMB share `longhorn`; the `BackupTarget` named `default`) |
 | Credentials | Secret `nas-smb-longhorn` in `longhorn-system` (keys `CIFS_USERNAME`, `CIFS_PASSWORD`, user `longhorn`). Not in git. |
-| Schedule | `RecurringJob nightly-backup`: every day at 07:00 UTC (02:00 US Eastern), keep the last 7 per volume, one volume at a time |
+| Schedule | `RecurringJob nightly-backup`: every day at 07:00 cluster-local time (US Eastern; 12:00 UTC), keep the last 7 per volume, one volume at a time |
 | Scope | Group `default`. Every volume carries the label `recurring-job-group.longhorn.io/default: enabled`, so new volumes are included. To skip one, replace it with an unused group label (see below). |
 | Manifest | [`recurring-backup.yaml`](recurring-backup.yaml) |
 
@@ -117,6 +117,16 @@ Restore a backup into a new volume with a `Volume` whose `spec.fromBackup` is
 attached, then detaches when done; mount it with a PV and PVC.
 
 Things to know:
+
+- **Schedules use the cluster's local time, not UTC.** Longhorn creates a plain Kubernetes CronJob without a time zone, and
+  the controller reads it in its own zone (US Eastern here). The first run on 2026-12-28 started at 07:00 Eastern (12:00 UTC),
+  took about 9 minutes, and made 21 backups, all Completed. The dump CronJobs behave the same way.
+- **Detached volumes are skipped unless allowed.** The first run skipped the two detached volumes (`keycloak-dumps` and
+  `jupyter/claim-admin`). The setting `allow-recurring-job-while-volume-detached` was turned on (`true`) on 2026-12-29 so
+  Longhorn attaches, backs up and detaches them. It is a live setting, not in `values.yaml`, so a reinstall resets it:
+  `kubectl -n longhorn-system patch settings.longhorn.io allow-recurring-job-while-volume-detached --type merge -p '{"value":"true"}'`.
+- **Retention cleanup warned on the first run** ("errored on cleanup ... backupList not available"). Nothing needed deleting yet;
+  check that old backups are pruned after the 8th night.
 
 - **NFS doesn't work with this NAS.** It serves NFSv3 only and Longhorn needs NFSv4 (every version failed with
   "Protocol not supported"), so the target uses SMB.

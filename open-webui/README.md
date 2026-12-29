@@ -69,7 +69,7 @@ The chat models themselves are not set here. Their connections are stored in the
 - **One replica, and a long start.** A pod move takes minutes, because of the large image and the 180-second liveness
   delay. The Longhorn volume follows the pod to another node.
 - **Backups (set up 2026-12-28).** The volume is in the nightly Longhorn backup to the NAS (`../longhorn/README.md`). The
-  database is also copied at 06:35 UTC by the CronJob in `db-backup.yaml`, using SQLite's backup API (consistent while the
+  database is also copied at 06:35 cluster-local time (US Eastern) by the CronJob in `db-backup.yaml`, using SQLite's backup API (consistent while the
   app runs, and checked with `integrity_check`), into `/app/backend/data/db-backups/` on the same volume; the 7 newest are
   kept. Run one now: `kubectl -n open-webui create job --from=cronjob/open-webui-db-backup owui-now`. To restore, stop Open WebUI
   (`scale deploy/open-webui --replicas=0`), put the copy over `webui.db` (delete `webui.db-wal` and `webui.db-shm`), scale back
