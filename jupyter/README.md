@@ -125,6 +125,24 @@ GPU profile uses an image built for the Orin. Three pieces make it work:
    It needs only `torch`, `numpy` and Pillow. float32 maths limits how deep the zoom can go, which the script explains.
    The animations are 3 to 6 MB each.
 
+6. **Run something long**, [`examples/long_running_demo.py`](examples/long_running_demo.py): about 3 minutes 10 seconds of work
+   that prints progress as it goes, uses up to four CPU cores, and can be stopped with *Kernel > Interrupt*. It estimates pi with
+   random points, counts primes with a segmented sieve and finds the longest Collatz chain, and checks the last two against
+   published values. Each stage has a fixed time budget, so it takes the same time on any hardware. It uses only the Python
+   standard library, so it runs on both profiles (the CPU image has no numpy):
+
+   ```python
+   !curl -fsSLO https://raw.githubusercontent.com/sfugarino/manifests/master/jupyter/examples/long_running_demo.py
+   %run long_running_demo.py
+   ```
+
+   It tests what the short examples don't: a cell that stays busy for minutes, several cores at once, streaming output, the
+   Interrupt button, and whether the kernel survives (the idle culler should leave a busy kernel alone). Results are saved to
+   `~/long_running_demo/results.json`. Tested on 2026-12-29 with `%run` under IPython in a pod running the CPU Server image on
+   `turing-five` (Python 3.14, 6 CPUs visible, 4 workers): 191 seconds, 1.5 billion random points (pi to 4.4e-06), primes
+   counted up to 11.6 billion (four known counts matched) and a Collatz winner of 11,200,681 with 688 steps (both known checks
+   matched). Not yet tried from a real JupyterLab session or with Interrupt. `LONG_DEMO_SCALE=0.1` gives a 10x shorter run.
+
 ## Other things to know
 
 - A running server keeps its old image. After changing the image or the profile, stop the server from
