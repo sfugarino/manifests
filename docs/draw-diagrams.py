@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Redraw docs/architecture.png and longhorn/volumes-and-replicas.png.
+"""Redraw docs/architecture.png, docs/network.png and longhorn/volumes-and-replicas.png.
 
-The Longhorn picture is drawn from the live cluster (kubectl). The architecture picture is hand-written
-below, so edit it when apps or nodes change. Needs kubectl and chromium. The snap build of chromium can't
+The Longhorn picture is drawn from the live cluster (kubectl). The architecture and network pictures are
+hand-written below (the network one reads the service count and proxy placement live), so edit them when
+apps, nodes or NetworkPolicies change. Needs kubectl and chromium. The snap build of chromium can't
 read /tmp or hidden folders, so the work folder is created in the home directory and removed afterwards.
 
     python3 docs/draw-diagrams.py
@@ -226,10 +227,102 @@ def longhorn():
     return y + 150, b
 
 
+def kubectl_items(*args):
+    out = subprocess.run(["kubectl", "get", *args, "-o", "json"], check=True, capture_output=True, text=True).stdout
+    return json.loads(out)["items"]
+
+
+def network():
+    services = sum(s["spec"]["type"] == "LoadBalancer" for s in kubectl_items("svc", "-A"))
+    pods = kubectl_items("pods", "-A")
+
+    def node_of(namespace, app):
+        return next((p["spec"].get("nodeName") for p in pods if p["metadata"]["namespace"] == namespace
+                     and p["metadata"].get("labels", {}).get("app") == app), None)
+
+    proxies = [(node_of("ollama", "ollama-proxy"), "Ollama proxy"), (node_of("tensorfold", "tensorfold-proxy"), "TensorFold proxy")]
+
+    def section(y, h, title, sub):
+        return rect(60, y, 1680, h, "#0f1a31", "#22335a", 16) + text(84, y + 32, title, 19, "#f1f5f9", True) + text(84, y + 55, sub, 13.5)
+
+    def chip(x, y, w, h, s, size=13):
+        return rect(x, y, w, h, "#1b2849", r=8) + text(x + w / 2, y + h / 2 + 5, s, size, TEXT, anchor="middle")
+
+    def box(x, y, w, h, title, lines, colour, title_colour="#f1f5f9"):
+        out = rect(x, y, w, h, stroke=colour) + text(x + 14, y + 26, title, 15, title_colour, True)
+        return out + "".join(text(x + 14, y + 51 + 19 * i, s, 12.5, TEXT) for i, s in enumerate(lines))
+
+    b = text(60, 70, "Cluster network", 42, "#f8fafc", True)
+    b += text(60, 103, "k3s v1.37 · 11 nodes on one flat LAN · MetalLB layer 2 · Flannel VXLAN overlay · no IP addresses shown", 19)
+
+    b += section(135, 150, "1 Home LAN", "Everything below shares one subnet. The router hands out addresses and answers DNS for the names it knows.")
+    for i, label in enumerate(["Laptop (Ubuntu)", "Phone (ntfy app)", "Browsers"]):
+        b += chip(100 + 190 * i, 210, 170, 44, label)
+    b += arrow(660, 233, 724, 233)
+    b += rect(730, 203, 320, 60, stroke=AMBER) + text(890, 228, "Xfinity router", 17, "#f1f5f9", True, "middle")
+    b += text(890, 249, "DHCP (all nodes reserved) · DNS · gateway", 12.5, anchor="middle") + arrow(1056, 233, 1094, 233)
+    for x, w, title, sub in [(1100, 320, "Network switch", "node traffic and the Turing Pi BMC"), (1440, 280, "NAS", "nightly Longhorn backups (SMB)")]:
+        b += rect(x, 203, w, 60, stroke=GREEN if title == "NAS" else LINE) + text(x + w / 2, 228, title, 17, "#f1f5f9", True, "middle")
+        b += text(x + w / 2, 249, sub, 12.5, anchor="middle")
+    b += arrow(900, 285, 900, 310)
+
+    b += section(310, 300, "2 MetalLB layer 2: one LAN address per service",
+                 f"{services} LoadBalancer Services. One node answers ARP for each address and kube-proxy sends the traffic on to a pod. "
+                 "Two address ranges; the router's DHCP pool still overlaps them (shrinking it is pending).")
+    groups = [(84, 526, "Sign-in portals (oauth2-proxy then Keycloak)", GREEN,
+               ["cluster-admin", "homepage", "redis", "opensearch-dashboards", "openrag", "tensorfold web", "tensorfold switcher"]),
+              (628, 526, "Web UIs and apps", BLUE,
+               ["argocd", "grafana", "jupyterhub", "keycloak", "longhorn-ui", "minio console", "open-webui", "vault", "comfyui", "my-func2-app"]),
+              (1172, 526, "APIs and data", AMBER,
+               ["ollama (proxy)", "tensorfold engine", "tensorfold switcher API", "mssql", "azurite", "kubernetes-mcp-server",
+                "rabbitmq (nginx, TLS)", "ntfy", "ntfy (nginx, TLS)"])]
+    for x, w, title, colour, names in groups:
+        b += rect(x, 382, w, 212, stroke=colour) + text(x + 14, 406, title, 13.5, colour, True)
+        for i, name in enumerate(names):
+            b += chip(x + 14 + 259 * (i % 2), 420 + 34 * (i // 2), 245, 28, name, 12.5)
+    b += arrow(900, 610, 900, 635)
+
+    b += section(635, 235, "3 Inside the cluster", "Pods get addresses from one cluster range, one slice per node. A pod reaches other pods directly, on any node, unless a NetworkPolicy blocks it.")
+    for i, (title, colour, lines) in enumerate([
+            ("Flannel VXLAN", BLUE, ["Overlay between all 11 nodes. Each node owns a", "/24 slice of the pod range; pod traffic is", "wrapped in UDP between node addresses."]),
+            ("kube-proxy and Services", GREEN, ["ClusterIP Services give pods stable names and", "addresses; LoadBalancer traffic from MetalLB", "lands on the same rules."]),
+            ("CoreDNS x2", AMBER, ["Two replicas, kept off the GPU boards. Pods", "find each other and every Service by name."]),
+            ("k3s API server", "#f87171", ["Runs on turing-one, the only control-plane", "node. The other 10 are agents. A single", "control plane is a known single point of", "failure."])]):
+        b += box(84 + 413 * i, 707, 393, 140, title, lines, colour)
+
+    b += section(895, 330, "4 The 11 nodes", "Each node has one LAN address and one pod slice. Colour shows the board type; proxy placement is as captured and can change.")
+    families = [(84, "Turing Pi ARM", BLUE, ["turing-one", "turing-two", "turing-three", "turing-four"]),
+                (675, "NVIDIA Jetson (GPU)", AMBER, ["turing-five", "turing-six"]),
+                (983, "Radxa", PURPLE, ["dragon-two", "radxa-dragon-q6a", "rock-pi-4b"]),
+                (1432, "Other", GREEN, ["turing-eight", "latte-panda"])]
+    roles = {"turing-one": ["control plane + API"], "turing-five": ["Orin Nano", "GPU x4"],
+             "turing-six": ["AGX Orin", "Ollama, TensorFold"], "latte-panda": ["x86"]}
+    for x, title, colour, names in families:
+        b += rect(x, 965, 142 * len(names), 236, stroke=colour) + text(x + 12, 989, title, 13.5, colour, True)
+        for i, name in enumerate(names):
+            nx = x + 8 + 141 * i
+            lines = roles.get(name, []) + [label for node, label in proxies if node == name]
+            b += rect(nx, 1003, 130, 150, "#0f1a31") + text(nx + 65, 1029, name, 11.5 if len(name) > 12 else 13, "#f1f5f9", True, "middle")
+            b += "".join(text(nx + 65, 1053 + 17 * j, s, 11.5, anchor="middle") for j, s in enumerate(lines or ["worker"]))
+            b += rect(nx + 12, 1111, 106, 22, "#1b2849", "none", 6) + text(nx + 65, 1126, "1 LAN IP · 1 pod /24", 10.5, TEXT, anchor="middle")
+    b += text(84, 1217, "turing-six does not enforce NetworkPolicies (so ComfyUI's policy has no effect while it runs there).", 12.5, "#f87171")
+
+    b += section(1250, 230, "Who may talk to what", "NetworkPolicies restrict parts of Argo CD, Cluster Admin, ComfyUI, Homepage, JupyterHub, Longhorn's UI, the MCP servers and the Ollama proxy.")
+    for i, (title, lines) in enumerate([
+            ("Laptop to Ollama", ["The proxy admits the laptop, Open WebUI,", "ComfyUI and OpenRAG (plus Prometheus for", "its metrics), then forwards to Ollama."]),
+            ("Sign-in", ["Browser to a portal's oauth2-proxy, which", "redirects to Keycloak. Cluster Admin and", "Homepage only admit their own oauth2-proxy."]),
+            ("Laptop only", ["The Longhorn UI, which has no login, admits", "only the laptop. The Kubernetes MCP server", "admits the laptop and Open WebUI."]),
+            ("Storage and backup", ["Longhorn replicas sync node to node over the", "overlay. Backups leave the cluster for the", "NAS over SMB each night."])]):
+        b += box(84 + 413 * i, 1322, 393, 130, title, lines, LINE, "#7dd3fc")
+    b += text(1740, 1508, f"Captured {datetime.date.today()} from the cluster · addresses left out on purpose", 12, DIM, anchor="end")
+    return 1530, b
+
+
 if __name__ == "__main__":
     work = pathlib.Path(tempfile.mkdtemp(prefix="diagram-build-", dir=pathlib.Path.home()))
     try:
         render(REPO / "longhorn" / "volumes-and-replicas.png", *longhorn(), work)
         render(REPO / "docs" / "architecture.png", *architecture(), work)
+        render(REPO / "docs" / "network.png", *network(), work)
     finally:
         shutil.rmtree(work)

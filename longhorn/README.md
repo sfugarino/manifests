@@ -92,7 +92,7 @@ the volume is attached (where the engine runs). Things the picture shows:
 
 The image is drawn from the Longhorn resources (`volumes.longhorn.io`, `replicas.longhorn.io`, `nodes.longhorn.io`), so it
 goes out of date as volumes are added. Redraw it with `python3 docs/draw-diagrams.py` from the repository root (needs
-`kubectl` and `chromium`; it also rewrites `docs/architecture.png`), then update the figures above.
+`kubectl` and `chromium`; it also rewrites the two pictures in `docs/`), then update the figures above.
 
 ## Backups
 
