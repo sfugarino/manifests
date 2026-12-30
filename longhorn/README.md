@@ -61,15 +61,16 @@ follow them. That label is set by hand and isn't in git.
 
 ## Volumes, replicas and nodes
 
-![Longhorn: 23 volumes with 3 replicas each, shown against the 11 nodes](volumes-and-replicas.png)
+![Longhorn: 25 volumes with 3 replicas each, shown against the 11 nodes](volumes-and-replicas.png)
 
-Captured 2026-12-27: 23 volumes, 69 replicas, 487 GiB provisioned. Each dot is a replica; a gold ring is the node where
+Captured 2026-12-30: 25 volumes, 75 replicas, 517 GiB provisioned. Each dot is a replica; a gold ring is the node where
 the volume is attached (where the engine runs). Things the picture shows:
 
 - **Almost every attached volume has a replica on its engine node.** Data locality is `best-effort` (set 2026-12-26 in
   `values.yaml`, the live setting, the `longhorn` StorageClass and each existing volume). Before that, 14 of 19 attached
-  volumes ran their engine on a node with no copy, so their I/O crossed the network. Longhorn built the local copies
-  and dropped a remote one each, so the layout shifted on its own: `turing-six` went from a copy of every volume to 18.
+  volumes ran their engine on a node with no copy, so their I/O crossed the network (now 1 of 24). Longhorn built the local copies
+  and dropped a remote one each, so the layout shifted on its own: `turing-six` went from a copy of every volume to 18
+  (20 on 2026-12-30).
   The exception is the Grafana volume: its pod runs on `latte-panda`, where scheduling is off, so it reads over the
   network. Its locality was set to `disabled` so Longhorn stops waiting for a replica it can never place there.
 - **Every node holds at least one replica.** `dragon-two` holds 6, and `turing-eight`, `radxa-dragon-q6a`,
@@ -85,10 +86,13 @@ the volume is attached (where the engine runs). Things the picture shows:
   half an hour before it finished and the extra copy was dropped.
 - **Three volumes were added on 2026-12-27:** `cluster-admin-audit` (the Cluster Admin audit log), and Alertmanager's
   and Grafana's data (`monitoring`), which used to be `emptyDir`. They had no backup until 2026-12-28 (see [Backups](#backups)).
-- **All 23 volumes are attached and healthy**, including `jupyter/claim-admin`, which was detached on 2026-12-25.
+- **The JupyterHub database moved to Longhorn on 2026-12-30** (`jupyter/hub-db-dir`, from `local-path`).
+- **24 of the 25 volumes were attached and healthy** on 2026-12-30. `keycloak/keycloak-dumps` was detached, as it is
+  between its nightly dumps.
 
 The image is drawn from the Longhorn resources (`volumes.longhorn.io`, `replicas.longhorn.io`, `nodes.longhorn.io`), so it
-goes out of date as volumes are added; redraw it when the layout changes.
+goes out of date as volumes are added. Redraw it with `python3 docs/draw-diagrams.py` from the repository root (needs
+`kubectl` and `chromium`; it also rewrites `docs/architecture.png`), then update the figures above.
 
 ## Backups
 
@@ -131,8 +135,8 @@ Things to know:
 - **NFS doesn't work with this NAS.** It serves NFSv3 only and Longhorn needs NFSv4 (every version failed with
   "Protocol not supported"), so the target uses SMB.
 - **Tested (2026-12-28):** a manual backup of `ntfy/ntfy-data` completed and wrote `backupstore/` to the share; restoring it
-  into a new volume gave the same files (`cache.db`, `user.db`) as the live volume. The nightly job's first full run was
-  not yet checked when this was written.
+  into a new volume gave the same files (`cache.db`, `user.db`) as the live volume. On 2026-12-30, after that
+  morning's run, every volume except Prometheus's had a completed backup.
 - **Not off-site.** The NAS is on the same LAN, so fire, theft or a power surge can take both the cluster and the backups.
 - **Prometheus is not backed up.** Its volume (28 of the roughly 45 GB, only metrics history) was excluded on 2026-12-28:
   `kubectl -n longhorn-system label volumes.longhorn.io <volume> recurring-job-group.longhorn.io/default- recurring-job-group.longhorn.io/no-backup=enabled`.

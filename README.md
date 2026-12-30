@@ -10,11 +10,11 @@ what is still rough. The READMEs describe what the cluster is actually running, 
 
 ## Architecture
 
-![Cluster architecture: clients, entry and sign-in, applications, the 11 nodes, and cluster services and storage](docs/architecture.png)
+![Cluster architecture: clients, entry and sign-in, applications, the 11 nodes, and cluster services, storage and backup](docs/architecture.png)
 
 Requests come in over the LAN to a MetalLB address, pass the Keycloak sign-in (through an oauth2-proxy or the app's own
 OIDC support), and reach pods that the scheduler spreads across the 11 nodes. Longhorn provides replicated volumes on the
-nodes' own disks. Pods move between nodes, so the diagram shows layers, not which pod is on which node.
+nodes' own disks, and backs them up nightly to a NAS. Pods move between nodes, so the diagram shows layers, not which pod is on which node.
 
 ### Network
 
