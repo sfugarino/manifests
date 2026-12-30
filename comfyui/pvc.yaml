@@ -1,5 +1,6 @@
 # ComfyUI's code, Python environment, models and generated images.
-# local-path, so it lives on turing-six's NVMe: turing-six's kernel has no iSCSI, so Longhorn volumes can't attach there.
+# local-path by choice, so it lives on turing-six's NVMe: the pod is pinned there for the GPU, and Longhorn on that node
+# depends on hand-built iSCSI modules (see ../longhorn/turing-six-iscsi/).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

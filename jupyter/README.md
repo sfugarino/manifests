@@ -34,7 +34,7 @@ set `authenticator_class: dummy` and a `DummyAuthenticator.password` in `secrets
 ## What `values.yaml` sets
 
 - **Placement:** hub, user scheduler, pre-puller and single-user pods are all pinned to `turing-five`.
-- **Hub database:** a 10 Gi `local-path` PVC.
+- **Hub database:** a 10 Gi `longhorn` PVC (moved from `local-path` on 2026-12-30).
 - **User storage:** 2 Gi per user, dynamic, `longhorn`.
 - **Profiles:** `CPU Server` (default, `quay.io/jupyter/base-notebook`) and `GPU Server` (the Jetson image from the
   registry, `nvidia.com/gpu: 1`).

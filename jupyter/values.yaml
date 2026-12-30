@@ -39,7 +39,7 @@ hub:
       accessModes:
         - ReadWriteOnce
       storage: 10Gi
-      storageClassName: local-path
+      storageClassName: longhorn
 
 singleuser:
   image:
