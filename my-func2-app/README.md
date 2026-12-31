@@ -42,6 +42,9 @@ curl -H "x-functions-key: $KEY" "http://10.0.0.245/api/HttpExample?name=Sam"
 **The app does not read this.** It still checks keys against `func-keys-kube-secret-my-func2-app`. Changing the value in
 Vault changes only the synced copy, which then stops working. If the app's key is regenerated, put the new one in Vault.
 
+To change the key in both places, run `./rotate-key.sh`. It generates a new key, restarts the app (which pulls the image
+again), checks that the new key works and the old one doesn't, and restores the old key if something fails.
+
 ## Deploy
 
 ```bash
