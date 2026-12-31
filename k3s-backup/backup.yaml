@@ -1,0 +1,104 @@
+# Nightly backup of the k3s control plane (SQLite datastore + server token) from turing-one to the NAS.
+# It writes plain files to the SMB share, so restoring needs no cluster. See README.md.
+#
+# The archive holds every Secret in the cluster and the token: treat it as cluster-admin access.
+# The Secret nas-smb (NAS login) is created by hand, see README.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: k3s-backup
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: k3s-backup
+  namespace: k3s-backup
+spec:
+  schedule: "45 6 * * *"          # cluster-local time (US Eastern)
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          nodeSelector:
+            kubernetes.io/hostname: turing-one      # the only control-plane node
+          initContainers:
+            # Takes a consistent copy of the database. Only this container sees the node's files.
+            - name: snapshot
+              image: python:3.12-alpine
+              command: ["python", "-c"]
+              args:
+                - |
+                  import sqlite3, shutil, tarfile, time, os
+                  src = sqlite3.connect("file:/server/db/state.db?mode=ro", uri=True, timeout=60)
+                  dst = sqlite3.connect("/work/state.db")
+                  src.backup(dst)          # one pass: a paged copy would keep restarting while k3s writes
+                  assert dst.execute("pragma integrity_check").fetchone()[0] == "ok", "integrity check failed"
+                  rows = dst.execute("select count(*) from kine").fetchone()[0]
+                  assert rows > 0, "datastore is empty"
+                  dst.execute("pragma journal_mode=delete")     # one self-contained file
+                  dst.close()
+                  shutil.copyfile("/token", "/work/token")
+                  name = time.strftime("k3s-cp-%Y%m%d-%H%M%S.tar.gz", time.gmtime())
+                  with tarfile.open("/work/" + name, "w:gz") as t:
+                      t.add("/work/state.db", "state.db")
+                      t.add("/work/token", "token")
+                  os.remove("/work/state.db")
+                  os.remove("/work/token")
+                  print(name, "rows:", rows, "bytes:", os.path.getsize("/work/" + name))
+              securityContext:
+                runAsUser: 0               # the files are root-only
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+                limits: {memory: 768Mi}
+              volumeMounts:
+                - {name: db, mountPath: /server/db, readOnly: true}
+                - {name: token, mountPath: /token, readOnly: true}
+                - {name: work, mountPath: /work}
+          containers:
+            # Uploads, reads the file back to compare, then keeps the 7 newest.
+            - name: upload
+              image: alpine:3.22
+              command: ["sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  apk add --no-cache -q samba-client
+                  umask 077
+                  printf 'username=%s\npassword=%s\n' "$CIFS_USERNAME" "$CIFS_PASSWORD" > /tmp/auth
+                  smb() { smbclient //10.0.0.3/longhorn -A /tmp/auth -c "$1"; }
+                  cd /work
+                  f=$(ls k3s-cp-*.tar.gz)
+                  smb 'mkdir k3s-control-plane' >/dev/null 2>&1 || true      # already there after the first run
+                  smb "cd k3s-control-plane; put $f $f.tmp; rename $f.tmp $f"
+                  smb "cd k3s-control-plane; get $f /tmp/check"
+                  cmp "$f" /tmp/check
+                  echo "uploaded and read back: $f"
+                  smb 'cd k3s-control-plane; ls k3s-cp-*.tar.gz' | awk '$1 ~ /^k3s-cp-.*\.tar\.gz$/ {print $1}' \
+                    | sort -r | tail -n +8 | while read -r old; do smb "cd k3s-control-plane; del $old"; done
+                  smb 'cd k3s-control-plane; ls'
+              env:
+                - name: CIFS_USERNAME
+                  valueFrom: {secretKeyRef: {name: nas-smb, key: CIFS_USERNAME}}
+                - name: CIFS_PASSWORD
+                  valueFrom: {secretKeyRef: {name: nas-smb, key: CIFS_PASSWORD}}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              volumeMounts:
+                - {name: work, mountPath: /work, readOnly: true}
+          volumes:
+            - name: db
+              hostPath: {path: /var/lib/rancher/k3s/server/db, type: Directory}
+            - name: token
+              hostPath: {path: /var/lib/rancher/k3s/server/token, type: File}
+            - name: work
+              emptyDir: {sizeLimit: 1Gi}

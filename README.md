@@ -64,6 +64,7 @@ Every directory has a `README.md`.
 | [`metallb/`](metallb/) | LoadBalancer addresses for the LAN |
 | [`gpu/`](gpu/) | NVIDIA device plugin and GPU time-slicing for the two Jetson boards |
 | [`longhorn/`](longhorn/) | Replicated block storage |
+| [`k3s-backup/`](k3s-backup/) | Nightly copy of the control-plane datastore and server token to the NAS |
 | [`cert-manager/`](cert-manager/) | Certificates, with a private CA for LAN services |
 | [`nginx-gateway/`](nginx-gateway/) | Gateway API ingress (NGINX Gateway Fabric) |
 | [`metrics-server/`](metrics-server/) | `kubectl top` (a k3s built-in) |
