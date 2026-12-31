@@ -27,6 +27,21 @@ The Deployment needs two Secrets in `default` that must already exist:
 
 To recreate them on a new cluster, run `func kubernetes deploy --dry-run` from the function project to generate them, or create them by hand with `kubectl create secret generic`.
 
+## Function key for callers, from Vault
+
+`vault-secret.yaml` has the Vault Secrets Operator (see [`../vault/README.md`](../vault/README.md)) copy
+`secret/my-func2-app` from Vault into the Secret `my-func2-app-caller-key`, key `functions.httpexample.default`, every
+minute. Things that call the function read it there:
+
+```bash
+kubectl apply -f vault-secret.yaml
+KEY=$(kubectl get secret -n default my-func2-app-caller-key -o jsonpath='{.data.functions\.httpexample\.default}' | base64 -d)
+curl -H "x-functions-key: $KEY" "http://10.0.0.245/api/HttpExample?name=Sam"
+```
+
+**The app does not read this.** It still checks keys against `func-keys-kube-secret-my-func2-app`. Changing the value in
+Vault changes only the synced copy, which then stops working. If the app's key is regenerated, put the new one in Vault.
+
 ## Deploy
 
 ```bash

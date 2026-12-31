@@ -29,8 +29,34 @@ kubectl -n vault exec -it vault-0 -- vault operator unseal      # run three time
 kubectl -n vault exec vault-0 -- vault status
 ```
 
-Nothing automates this yet. While Vault is sealed, anything that reads from it fails; today nothing in the
-cluster does.
+Nothing automates this yet. While Vault is sealed, anything that reads from it fails. Today that is the Vault Secrets
+Operator: the Secrets it has synced stay, but they aren't refreshed.
+
+## Vault Secrets Operator (2026-12-30)
+
+Copies Vault values into Kubernetes Secrets. Chart `hashicorp/vault-secrets-operator` 1.6.2, namespace
+`vault-secrets-operator`:
+
+```bash
+helm show crds hashicorp/vault-secrets-operator --version 1.6.2 | kubectl apply --server-side --force-conflicts -f -
+helm upgrade --install vault-secrets-operator hashicorp/vault-secrets-operator --version 1.6.2 \
+  -n vault-secrets-operator --create-namespace -f vso-values.yaml
+```
+
+The first command matters: CRDs from an earlier attempt (May 2026) were in the cluster, and Helm doesn't update CRDs.
+The operator can read and write Secrets in **every** namespace.
+
+It logs in with Vault's `kubernetes` auth method, which lives inside Vault, not in git (written with the root token):
+
+```bash
+vault auth enable kubernetes
+vault write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc
+echo 'path "secret/data/my-func2-app" { capabilities = ["read"] }' | vault policy write my-func2-app-key -
+vault write auth/kubernetes/role/my-func2-app-key bound_service_account_names=my-func2-app-key-reader \
+  bound_service_account_namespaces=default audience=vault policies=my-func2-app-key ttl=1h
+```
+
+The only user so far is [`../my-func2-app/vault-secret.yaml`](../my-func2-app/vault-secret.yaml).
 
 ## Files
 
@@ -38,6 +64,7 @@ cluster does.
 |---|---|
 | `values.yaml` | Standalone, file storage, Longhorn volumes, UI on LoadBalancer `10.0.0.241` |
 | `default-values.yaml` | The chart's default values, for reference |
+| `vso-values.yaml` | Helm values for the Vault Secrets Operator |
 | `unseal-keys.json` | **Git-ignored.** The unseal keys and root token for the current install |
 | `unseal-keys.old.txt` | **Git-ignored.** Keys from an earlier init (5 shares, threshold 3). They don't match this install; delete the file once you're sure you don't need it |
 | `base64` | **Git-ignored.** Local scratch file |

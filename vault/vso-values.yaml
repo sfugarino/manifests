@@ -1,0 +1,7 @@
+# Vault Secrets Operator (chart hashicorp/vault-secrets-operator 1.6.2). See README.md.
+controller:
+  replicas: 1
+  manager:
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 256Mi}
