@@ -19,13 +19,19 @@ Get the token again with:
 kubectl -n tensorfold get secret tensorfold-web -o jsonpath='{.data.token}' | base64 -d; echo
 ```
 
+> **A plain re-run resets settings to the defaults below** (for example the context to 32768; the live value on
+> 2026-12-30 was 131072). Pass the values you want to keep, from `kubectl -n tensorfold get cm tensorfold-config -o yaml`.
+
+The LAN and in-cluster engine address goes through a metrics proxy (`../dashboard/grafana/tensorfold-proxy.yaml`),
+which `install.sh` applies.
+
 ## Settings
 
 Set as environment variables when running `install.sh`. Re-running it applies them and restarts the pods.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `TENSORFOLD_VERSION` | `1.4.5` | Release tag (without the `v`). Use 1.4.0 or later: 1.3.x `pull` hangs on Hugging Face's CDN ([#6716](https://github.com/ashhart/TensorFold/issues/6716)). |
+| `TENSORFOLD_VERSION` | `1.5.1` | Release tag (without the `v`). Use 1.4.0 or later: 1.3.x `pull` hangs on Hugging Face's CDN ([#6716](https://github.com/ashhart/TensorFold/issues/6716)). |
 | `TENSORFOLD_MODEL` | `TensorFold/Qwen3.6-35B-A3B-MLX-4bit-MTP@81169a9…` | Repo id, optionally `@revision`. The default is Qwen3.6-35B-A3B (MoE, 3B active) in MLX 4-bit with its MTP layer, pinned to the revision TensorFold tested. See [Choosing a model](#choosing-a-model). |
 | `TENSORFOLD_DRAFTER` | the default model itself | Drafter for speculative decoding, pulled alongside the model and passed as `--drafter`. Qwen3.6 names itself to turn on its MTP layer. Setting only `TENSORFOLD_MODEL` clears it; set it for models that need a separate one, e.g. `z-lab/Qwen3.8-27B-DFlash2`. |
 | `TENSORFOLD_CONTEXT` | `32768` | Prompt + reply tokens |
@@ -46,6 +52,23 @@ Benchmarked on turing-six on 2026-12-19 with TensorFold 1.4.5: default sampling,
 | Qwen3.6-35B-A3B, without its drafter | 49 | 51 | 1,948 | 21.4 GiB | 89% |
 | Qwen3.8-27B MLX 4-bit + DFlash2 | 52 | 27 | 373 | 20.5 GiB | 88% |
 | Qwen4-35B-A3B TFQ 4.05 (previous default) | 10 | 8 | 28 | ~40 GB | not rated |
+
+**Upgrade to 1.5.1 (2026-12-30).** Qwen3.6 MTP, the same script before and after, thinking off, 256-token replies, a
+cold prompt of about 2,800 tokens, mean of three runs:
+
+| Version | Code | Prose | Prompt |
+|---|---|---|---|
+| 1.4.5 | 89 | 69 | 1,770 |
+| 1.5.1 | 87 | 68 | 1,800 |
+
+No real difference. The tool call was correct on both. The other two models were not re-run on 1.5.1.
+
+To change only the version without re-applying the manifests:
+
+```bash
+kubectl -n tensorfold patch cm tensorfold-config --type merge -p '{"data":{"TENSORFOLD_VERSION":"<version>"}}'
+kubectl -n tensorfold rollout restart deploy/tensorfold-engine deploy/tensorfold-web
+```
 
 All three are on the data volume. Switch with `switch-model.sh`, which changes only the model and drafter,
 restarts only the engine (about a minute), and puts the previous model back if the new one doesn't start:

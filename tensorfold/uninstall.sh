@@ -6,6 +6,7 @@ NS=tensorfold
 
 kubectl delete -f "$DIR/web.yaml" --ignore-not-found
 kubectl delete -f "$DIR/engine.yaml" --ignore-not-found
+kubectl delete -f "$DIR/../dashboard/grafana/tensorfold-proxy.yaml" --ignore-not-found
 kubectl delete -f "$DIR/scripts-configmap.yaml" --ignore-not-found
 kubectl -n "$NS" delete configmap tensorfold-config --ignore-not-found
 

@@ -132,8 +132,10 @@ metadata:
     metallb.io/loadBalancerIPs: 10.0.0.238
 spec:
   type: LoadBalancer
+  # Clients go through the metrics proxy (../dashboard/grafana/tensorfold-proxy.yaml, applied by install.sh), which
+  # forwards to the engine pod through tensorfold-engine-backend. To bypass it, select app: tensorfold-engine.
   selector:
-    app: tensorfold-engine
+    app: tensorfold-proxy
   ports:
   - name: http
     port: 8080

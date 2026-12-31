@@ -41,7 +41,7 @@ kubectl apply -f ollama-dashboard-configmap.yaml -f tensorfold-dashboard-configm
 
 ## Routing traffic through the proxies (not in the manifests)
 
-The proxies only measure traffic that goes through them. Applying the files above does not send any traffic to them. The original `ollama` and `tensorfold-engine` Services are defined in `ollama/ollama.yaml` and `tensorfold/engine.yaml` (paths from the repo root) and still select the real pods. To measure existing clients without changing them, the Services were repointed at the proxies with `kubectl patch`. The proxies reach the real pods through the `ollama-backend` and `tensorfold-engine-backend` Services, which the proxy manifests create.
+The proxies only measure traffic that goes through them. Applying the files above does not send any traffic to them. The original `ollama` and `tensorfold-engine` Services are defined in `ollama/ollama.yaml` and `tensorfold/engine.yaml` (paths from the repo root). `ollama.yaml` still selects the real pod, so to measure existing clients without changing them, that Service was repointed at its proxy with `kubectl patch`. `engine.yaml` selects the Tensorfold proxy itself (since 2026-12-30), and `tensorfold/install.sh` applies it. The proxies reach the real pods through the `ollama-backend` and `tensorfold-engine-backend` Services, which the proxy manifests create.
 
 Send traffic through the proxies:
 
@@ -68,7 +68,8 @@ three (`ollama-exporter`, `ollama-proxy`, `tensorfold-proxy`).
 
 Things to know:
 
-- Re-applying `ollama/ollama.yaml` or `tensorfold/engine.yaml` resets the Service selector and silently bypasses the proxy. Re-run the patch afterwards.
+- Re-applying `ollama/ollama.yaml` resets the Service selector and silently bypasses the proxy. Re-run the patch afterwards.
+  Re-applying `tensorfold/engine.yaml` keeps the proxy.
 - Each proxy is a single replica. While routed through it, a proxy outage makes Ollama or Tensorfold unreachable at its usual address; the undo patch restores direct access.
 - Proxy counters and averages reset when a proxy pod restarts.
 - A request is recorded only when it finishes, so a long generation shows up after it completes.

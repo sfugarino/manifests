@@ -11,7 +11,7 @@ NS=tensorfold
 NODE=turing-six
 
 # 1.4.0+ needed: 1.3.x pull hangs when the HF CDN returns 16+ addresses (ashhart/TensorFold#6716)
-VERSION="${TENSORFOLD_VERSION:-1.4.5}"
+VERSION="${TENSORFOLD_VERSION:-1.5.1}"
 # Qwen3.6-35B-A3B (MoE, 3B active), MLX 4-bit with its MTP layer: ~21 GiB, 18.4 GiB download.
 # The fastest checkpoint measured on this board (README: "Choosing a model").
 DEFAULT_MODEL=TensorFold/Qwen3.6-35B-A3B-MLX-4bit-MTP@81169a9bc511a27c1b4eedb77a2cd98ced431847
@@ -101,6 +101,8 @@ kubectl -n "$NS" get deploy tensorfold-engine >/dev/null 2>&1 && EXISTED=1
 kubectl apply -f "$DIR/pvc.yaml"
 kubectl apply -f "$DIR/scripts-configmap.yaml"
 kubectl apply -f "$DIR/engine.yaml"
+# The tensorfold-engine Service selects this proxy, so it has to be there. It includes a ServiceMonitor (Prometheus CRDs).
+kubectl apply -f "$DIR/../dashboard/grafana/tensorfold-proxy.yaml"
 kubectl apply -f "$DIR/web.yaml"
 kubectl apply -f "$DIR/switcher.yaml"
 
@@ -111,6 +113,8 @@ if [[ "$EXISTED" == 1 ]]; then
 fi
 
 # --- wait ----------------------------------------------------------------------
+kubectl -n "$NS" rollout status deploy/tensorfold-proxy --timeout=5m
+
 say "Waiting for the web UI"
 kubectl -n "$NS" rollout status deploy/tensorfold-web --timeout=15m
 
