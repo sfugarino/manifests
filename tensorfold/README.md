@@ -19,8 +19,8 @@ Get the token again with:
 kubectl -n tensorfold get secret tensorfold-web -o jsonpath='{.data.token}' | base64 -d; echo
 ```
 
-> **A plain re-run resets settings to the defaults below** (for example the context to 32768; the live value on
-> 2026-12-30 was 131072). Pass the values you want to keep, from `kubectl -n tensorfold get cm tensorfold-config -o yaml`.
+> **A plain re-run resets settings to the defaults below**, so any you changed by hand or from the switcher page are
+> lost. Pass the values you want to keep, from `kubectl -n tensorfold get cm tensorfold-config -o yaml`.
 
 The LAN and in-cluster engine address goes through a metrics proxy (`../dashboard/grafana/tensorfold-proxy.yaml`),
 which `install.sh` applies.
@@ -34,7 +34,7 @@ Set as environment variables when running `install.sh`. Re-running it applies th
 | `TENSORFOLD_VERSION` | `1.5.1` | Release tag (without the `v`). Use 1.4.0 or later: 1.3.x `pull` hangs on Hugging Face's CDN ([#6716](https://github.com/ashhart/TensorFold/issues/6716)). |
 | `TENSORFOLD_MODEL` | `TensorFold/Qwen3.6-35B-A3B-MLX-4bit-MTP@81169a9…` | Repo id, optionally `@revision`. The default is Qwen3.6-35B-A3B (MoE, 3B active) in MLX 4-bit with its MTP layer, pinned to the revision TensorFold tested. See [Choosing a model](#choosing-a-model). |
 | `TENSORFOLD_DRAFTER` | the default model itself | Drafter for speculative decoding, pulled alongside the model and passed as `--drafter`. Qwen3.6 names itself to turn on its MTP layer. Setting only `TENSORFOLD_MODEL` clears it; set it for models that need a separate one, e.g. `z-lab/Qwen3.8-27B-DFlash2`. |
-| `TENSORFOLD_CONTEXT` | `32768` | Prompt + reply tokens |
+| `TENSORFOLD_CONTEXT` | `131072` | Prompt + reply tokens |
 | `TENSORFOLD_PARALLEL` | `2` | Concurrent requests. 1 frees KV memory but queues a second client; it didn't change single-request speed (see [Tuning](#tuning)) |
 | `TENSORFOLD_PROMPT_CACHE_GIB` | `8` | In-memory prompt cache. TensorFold's default takes half the free unified memory, which would crowd out Ollama. 4 filled up and evicted long prompts (a Qwen4 prompt state is ~200 MB) |
 | `TENSORFOLD_PROMPT_CACHE_DISK` | *(empty)* | Directory (e.g. `/data/prompt-cache`) for prompt states evicted from memory, passed as `--prompt-cache-disk`. Leave it empty for Qwen4: in 1.4.5 the disk cache runs on `--learn`, and Qwen4 exits at startup with "--learn and --learn-conversations are unsupported" |

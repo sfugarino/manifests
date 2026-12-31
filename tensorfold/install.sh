@@ -23,7 +23,7 @@ MODEL="${TENSORFOLD_MODEL:-$DEFAULT_MODEL}"
 #   TENSORFOLD_MODEL=TensorFold/Qwen4-35B-A3B-TFQ-4.05 ./install.sh   # built-in MTP, no --drafter
 if [[ "$MODEL" == "$DEFAULT_MODEL" ]]; then DEFAULT_DRAFTER="$DEFAULT_MODEL"; else DEFAULT_DRAFTER=""; fi
 DRAFTER="${TENSORFOLD_DRAFTER-$DEFAULT_DRAFTER}"
-CONTEXT="${TENSORFOLD_CONTEXT:-32768}"
+CONTEXT="${TENSORFOLD_CONTEXT:-131072}"
 PARALLEL="${TENSORFOLD_PARALLEL:-2}"
 # Default would claim half of the remaining unified memory; keep room for Ollama on the same board.
 # 4 GiB filled up and evicted long prompts (each kept prompt state is ~200 MB for Qwen4).
