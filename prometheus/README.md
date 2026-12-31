@@ -79,6 +79,12 @@ only receiver was `"null"`, so nothing was ever delivered.
 | Routing | Grouped by alert name and namespace; repeats every 12 hours; resolved alerts are sent too. `Watchdog`, `InfoInhibitor` and `severity=info` go to `null` on purpose. A `critical` alert suppresses the `warning` of the same name |
 | Config | Lives in the cluster Secret `alertmanager-ntfy-config` (key `alertmanager.yaml`), **not in git**, because it holds the token. `values-alerting.yaml` points Alertmanager at it, and `alertmanager-config.example.yaml` is its content with the token replaced by a placeholder |
 
+**Homelab rules** ([`homelab-alerts.yaml`](homelab-alerts.yaml), added 2026-12-30, `kubectl apply -f homelab-alerts.yaml`):
+scrapes Longhorn and cert-manager, and alerts on faulted or degraded volumes, a Longhorn node not ready, failed, stale
+(36 h) or missing backups, certificates near expiry or not ready, and Vault sealed or down (from its pod's readiness, so
+Vault needs no metrics setting). Prometheus's own volume is left out of the backup alerts. **Not covered:** if the whole
+cluster is down, nothing alerts, because Alertmanager and ntfy run in it and `Watchdog` is not sent anywhere.
+
 **Subscribe** on your phone: see `../ntfy/README.md`. The alerts never leave the LAN.
 
 **Rebuild the Secret** (for example on a new cluster), after the ntfy user and token exist:

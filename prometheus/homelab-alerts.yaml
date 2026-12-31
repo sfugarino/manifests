@@ -1,0 +1,115 @@
+# Scraping and alerts for Longhorn, cert-manager and Vault. Apply with kubectl (not part of the Helm release).
+# The "release: prometeus-stack" label is what makes Prometheus pick these up. Alerts of severity warning or
+# critical go to ntfy (info is dropped by the Alertmanager route).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: longhorn
+  namespace: monitoring
+  labels: {release: prometeus-stack}
+spec:
+  namespaceSelector: {matchNames: [longhorn-system]}
+  selector:
+    matchLabels: {app: longhorn-manager}
+  endpoints:
+    - {port: manager, interval: 30s}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cert-manager
+  namespace: monitoring
+  labels: {release: prometeus-stack}
+spec:
+  namespaceSelector: {matchNames: [cert-manager]}
+  selector:
+    matchLabels: {app: cert-manager, app.kubernetes.io/component: controller}
+  endpoints:
+    - {port: tcp-prometheus-servicemonitor, interval: 60s, honorLabels: true}   # keep the certificate's own namespace label
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: homelab-alerts
+  namespace: monitoring
+  labels: {release: prometeus-stack}
+spec:
+  groups:
+    - name: longhorn
+      rules:
+        - alert: LonghornVolumeFaulted
+          expr: longhorn_volume_robustness{state="faulted"} == 1
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: "Longhorn volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} is faulted"
+        - alert: LonghornVolumeDegraded
+          expr: longhorn_volume_robustness{state="degraded"} == 1
+          for: 30m
+          labels: {severity: warning}
+          annotations:
+            summary: "Longhorn volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} has been degraded for 30 minutes"
+        - alert: LonghornNodeNotReady
+          expr: longhorn_node_status{condition="ready"} == 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "Longhorn on {{ $labels.node }} is not ready"
+        - alert: LonghornBackupError
+          expr: longhorn_backup_state == 4     # 4 = Error
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "Longhorn backup {{ $labels.backup }} of volume {{ $labels.volume }} failed"
+        # Prometheus's volume is left out of the backup job on purpose.
+        - alert: LonghornBackupStale
+          expr: |
+            (time() - longhorn_volume_last_backup_at{pvc!~"prometheus-.*"} > 36 * 3600)
+            and longhorn_volume_last_backup_at > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.pvc_namespace }}/{{ $labels.pvc }} has had no backup for more than 36 hours"
+        - alert: LonghornVolumeNeverBackedUp
+          expr: longhorn_volume_last_backup_at{pvc!~"prometheus-.*"} == 0
+          for: 30h
+          labels: {severity: warning}
+          annotations:
+            summary: "{{ $labels.pvc_namespace }}/{{ $labels.pvc }} has never been backed up"
+        - alert: LonghornMetricsMissing
+          expr: absent(longhorn_volume_robustness)
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "Prometheus has no Longhorn metrics, so the Longhorn alerts can't fire"
+    - name: cert-manager
+      rules:
+        - alert: CertificateExpiringSoon
+          expr: certmanager_certificate_expiration_timestamp_seconds - time() < 14 * 86400
+          for: 1h
+          labels: {severity: warning}
+          annotations:
+            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires within 14 days"
+        - alert: CertificateNotReady
+          expr: certmanager_certificate_ready_status{condition!="True"} == 1
+          for: 1h
+          labels: {severity: warning}
+          annotations:
+            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not ready"
+        - alert: CertManagerMetricsMissing
+          expr: absent(certmanager_certificate_ready_status)
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: "Prometheus has no cert-manager metrics, so the certificate alerts can't fire"
+    - name: vault
+      rules:
+        # Vault's readiness probe is "vault status", which fails while it is sealed.
+        - alert: VaultSealedOrDown
+          expr: |
+            kube_pod_status_ready{namespace="vault", pod="vault-0", condition="true"} == 0
+            or absent(kube_pod_status_ready{namespace="vault", pod="vault-0", condition="true"})
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: "Vault is sealed or down (after a restart it needs unsealing by hand)"
