@@ -94,7 +94,7 @@ Every directory has a `README.md`.
 | [`tensorfold/`](tensorfold/) | LLM engine and model switcher |
 | [`ollama/`](ollama/), [`open-webui/`](open-webui/) | Small models on the Jetson GPU, and the chat front end |
 | [`comfyui/`](comfyui/) | Image generation (SDXL) on the Jetson GPU, with TensorFold and Ollama nodes |
-| [`mcp/`](mcp/) | Model Context Protocol servers for Kubernetes and MinIO |
+| [`mcp/`](mcp/) | Model Context Protocol servers for Kubernetes and MinIO, and the ArduDeck ground station with its MCP bridge |
 | [`ntfy/`](ntfy/) | Self-hosted push notifications for alerts; the web app is served over HTTPS so browser notifications work |
 | [`azurite/`](azurite/) | Azure Storage emulator (Blob, Queue, Table) |
 | [`my-func2-app/`](my-func2-app/) | An Azure Functions app |

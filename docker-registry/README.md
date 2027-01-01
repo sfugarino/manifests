@@ -68,8 +68,9 @@ For JupyterHub, set `singleuser.image.pullSecrets: [docker-registry-pull]` in `.
 | Image | Used by | Notes |
 |---|---|---|
 | `jetson-notebook:torch2.9.1` | The **GPU Server** profile in `../jupyter/values.yaml` | About 9.6 GB, arm64 only. Built from `../jupyter/jetson-notebook/Dockerfile` on `turing-five` (Jetson Orin Nano: PyTorch 2.9.1, CUDA 12.6, `sm_87`). Digest `sha256:6a52c29944a2…`. |
+| `ardudeck:0.1.3-rc9-2` | `../mcp/ardudeck.yaml` | x86-64 only. Built from `../mcp/ardudeck/Dockerfile` |
 
-JupyterHub pulls it as `localhost:30500/jetson-notebook:torch2.9.1` with the `docker-registry-pull` secret, which has to
+JupyterHub pulls the notebook as `localhost:30500/jetson-notebook:torch2.9.1` with the `docker-registry-pull` secret, which has to
 exist in the `jupyter` namespace (`./pull-secret.sh jupyter`). The image used to exist only in `turing-five`'s local
 Docker store; the registry copy is now the source, so a rebuilt or new node can pull it. To rebuild and republish it, see
 `../jupyter/README.md`.

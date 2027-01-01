@@ -1,5 +1,7 @@
 # Kubernetes MCP Server
 
+Other MCP servers in this directory: [MinIO](#minio-mcp-server-minio-mcpyaml), [GitHub (hosted)](#github-mcp-server-hosted-read-only) and [ArduDeck](#ardudeck-ardudeckyaml).
+
 `mcp.yaml` deploys [kubernetes-mcp-server](https://github.com/containers/kubernetes-mcp-server), a **Model Context Protocol (MCP)** server that lets an LLM client (such as Open WebUI) inspect and operate the cluster through tool calls. Access is limited by RBAC: broad read access, Secrets denied, and a small, explicit set of write actions.
 
 ## What gets installed
@@ -249,6 +251,80 @@ Add it like the Kubernetes server: **Admin Panel → Settings → External Tools
 | Tools return `Access Denied` | The action isn't in `mcp-readwrite`. Add it to the ConfigMap and re-run the setup Job |
 | `set_object_tags` → "Missing or invalid tags" | `tags` must be a JSON **string**, e.g. `"{\"env\":\"dev\"}"`. Tool-calling models usually get this right after one retry |
 | Pod stuck `ImagePullBackOff` | Check which node it's on. It's excluded from `latte-panda` because that node's DNS is broken |
+
+## ArduDeck (`ardudeck.yaml`)
+
+[ArduDeck](https://github.com/rubenCodeforges/ardudeck) 0.1.3-rc9 (a release candidate), a ground control station for ArduPilot, with its **AI Agent Bridge** MCP server for Claude Code and similar clients ([upstream guide](https://ardudeck.com/blog/ardudeck-mcp-ai-agents/)). It is a desktop app, so the pod runs it on a virtual screen that you open in a browser (noVNC). It is beta, third-party software.
+
+| Setting | Value |
+|---|---|
+| Image | `localhost:30500/ardudeck:0.1.3-rc9-2`, built from [`ardudeck/`](ardudeck/) |
+| Node | `latte-panda` (there is no arm64 Linux build) |
+| Storage | 5 Gi Longhorn volume `ardudeck-home` (settings, add-ons, access key) |
+| MCP endpoint | `http://10.0.0.208:8765/mcp` (Streamable HTTP, bearer key) |
+| Screen | <http://10.0.0.208:6080/vnc.html> (LoadBalancer Service, MetalLB) |
+| Network | NetworkPolicy: only the workstation `10.0.0.226` may connect. The MCP server requires its key; both ports are plain HTTP |
+| Screen login | None. The NetworkPolicy is the only guard |
+
+### Install
+
+Build the image on an x86-64 machine and push it through a port-forward, so the registry password doesn't cross the LAN in clear text (see [`../docker-registry`](../docker-registry/README.md)):
+
+```bash
+docker build -t localhost:30500/ardudeck:0.1.3-rc9-2 ardudeck/
+kubectl -n docker-registry port-forward svc/docker-registry 30500:5000 &
+kubectl -n docker-registry get secret docker-registry-credentials -o jsonpath='{.data.password}' | base64 -d |
+  docker login localhost:30500 -u admin --password-stdin
+docker push localhost:30500/ardudeck:0.1.3-rc9-2
+docker logout localhost:30500; kill %1
+
+../docker-registry/pull-secret.sh mcp-tools
+kubectl apply -f ardudeck.yaml
+kubectl -n mcp-tools rollout status deploy/ardudeck
+```
+
+### Open the screen
+
+From the workstation, browse to <http://10.0.0.208:6080/vnc.html> and click **Connect**. To let another LAN device in, add its address to the `ardudeck-ingress` NetworkPolicy in `ardudeck.yaml` and apply it. Keep `externalTrafficPolicy: Local` on the Service, or the policy can't tell LAN clients apart.
+
+### Connect a vehicle
+
+The pod has no serial ports, so use **TCP** or **UDP** in the Connection panel. For ArduPilot's simulator on another computer, try TCP to that computer's address, port `5762` (not yet tested).
+
+### The MCP bridge
+
+The **AI Agent Bridge** add-on (0.3.0) is installed on the volume. It needs ArduDeck 0.1.3 or newer; the upstream guide says 0.1.2, but the Hangar refuses it. On a new volume, install it from the Hangar inside ArduDeck and restart the deployment.
+
+The bridge only answers on the pod's loopback and rejects other `Host` headers, so [`mcp_proxy.py`](ardudeck/mcp_proxy.py) puts it on port 8765. The proxy accepts only `Host: 10.0.0.208:8765` (`MCP_PUBLIC_HOST` in the manifest). The key is still checked by the bridge.
+
+To connect Claude Code from the workstation:
+
+1. On the screen, open the **Cargo** button (bottom right), then **AI Agent Bridge**, then **Copy Claude Code command**.
+2. Open the noVNC side panel, then **Clipboard**, and copy the command from there.
+3. Replace `http://127.0.0.1:<port>/mcp` with `http://10.0.0.208:8765/mcp` and run it in your own terminal.
+4. `claude mcp list` should show `ardudeck` as connected.
+
+**New access key** in the same panel revokes the old one.
+
+According to the upstream guide (which lists 25 tools; this version has 33), the bridge can't arm, change modes or fly, and changes to parameters, missions and fences need approval in the app. This has not been checked here.
+
+> ⚠️ The [Kubernetes MCP server](#permissions) above has `pods/exec`, so a model using it could enter this pod and read the bridge's access key.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `PortWatcher ... spawn udevadm ENOENT` in the console | Harmless: the pod has no serial ports |
+| Browser or MCP client can't connect | Check the pod is Ready and that you are on `10.0.0.226` |
+| MCP returns `401` | The key changed: copy the command again |
+| MCP returns `502` | The bridge isn't running: check the add-on in ArduDeck |
+| Screen is blank or the app closed | `kubectl -n mcp-tools logs deploy/ardudeck --tail=50`, then restart the deployment |
+
+### Uninstall
+
+```bash
+kubectl delete -f ardudeck.yaml          # also deletes the volume and its contents
+```
 
 ## GitHub MCP server (hosted, read-only)
 
